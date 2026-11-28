@@ -10,6 +10,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         }
         return NSColor(srgbRed: 0.75, green: 0.19, blue: 0.16, alpha: 1)
     }
+    private static let usageLabelToPercentageGap: CGFloat = 10
 
     private static let lightProviderLogos = providerLogos(tint: .black)
     private static let darkProviderLogos = providerLogos(tint: .white)
@@ -307,6 +308,14 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         let title = NSTextField(labelWithString: shortWindowTitle(window))
         title.font = .menuFont(ofSize: 0)
         title.textColor = .labelColor
+        let usageTitleWidth = (orderedProfiles.flatMap { $0.snapshot?.windows ?? [] } + [window])
+            .map { candidate -> CGFloat in
+                let label = NSTextField(labelWithString: shortWindowTitle(candidate))
+                label.font = .menuFont(ofSize: 0)
+                return label.fittingSize.width
+            }
+            .max() ?? title.fittingSize.width
+        title.setContentHuggingPriority(.required, for: .horizontal)
         let remaining = NSTextField(labelWithString: "\(window.remaining)% left")
         remaining.font = .menuFont(ofSize: 0)
         remaining.textColor = .labelColor
@@ -314,18 +323,20 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         reset.font = .menuFont(ofSize: 0)
         reset.textColor = .secondaryLabelColor
         reset.alignment = .right
-        let row = NSStackView(views: [title, remaining, NSView(), reset])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 12
-        row.setCustomSpacing(0, after: row.views[2])
-        row.translatesAutoresizingMaskIntoConstraints = false
         let host = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 24))
-        host.addSubview(row)
+        host.addSubview(title)
+        host.addSubview(remaining)
+        host.addSubview(reset)
+        for view in [title, remaining, reset] { view.translatesAutoresizingMaskIntoConstraints = false }
         NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 17),
-            row.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -20),
-            row.centerYAnchor.constraint(equalTo: host.centerYAnchor),
+            title.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 17),
+            title.centerYAnchor.constraint(equalTo: host.centerYAnchor),
+            title.widthAnchor.constraint(equalToConstant: usageTitleWidth),
+            remaining.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 17 + usageTitleWidth + Self.usageLabelToPercentageGap),
+            remaining.centerYAnchor.constraint(equalTo: host.centerYAnchor),
+            reset.leadingAnchor.constraint(greaterThanOrEqualTo: remaining.trailingAnchor, constant: 12),
+            reset.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -20),
+            reset.centerYAnchor.constraint(equalTo: host.centerYAnchor),
             reset.widthAnchor.constraint(greaterThanOrEqualToConstant: 180)
         ])
         let entry = NSMenuItem(title: "", action: nil, keyEquivalent: "")
@@ -424,9 +435,9 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         let seconds = max(0, Int(date.timeIntervalSinceNow))
         let hours = seconds / 3600
         let minutes = (seconds % 3600) / 60
-        if hours >= 24 { return "\(hours / 24)d \(hours % 24)h until reset" }
-        if hours > 0 { return "\(hours)h \(minutes)m until reset" }
-        return "\(max(1, minutes))m until reset"
+        if hours >= 24 { return "\(hours / 24)d \(hours % 24)h" }
+        if hours > 0 { return "\(hours)h \(minutes)m" }
+        return "\(max(1, minutes))m"
     }
 
     private var hasNoUsageLeft: Bool {
