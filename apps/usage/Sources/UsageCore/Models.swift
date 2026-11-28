@@ -156,10 +156,15 @@ public struct Snapshot: Codable, Equatable {
         nextBankedResetExpiringSoon(now: now) != nil
     }
 
-    public func nextBankedResetExpiringSoon(now: Date = Date()) -> Date? {
+    public func nextBankedResetExpiration(now: Date = Date()) -> Date? {
         guard let count = bankedResetCount, count > 0 else { return nil }
+        return bankedResetExpirations?.filter { $0 > now }.min()
+    }
+
+    public func nextBankedResetExpiringSoon(now: Date = Date()) -> Date? {
+        guard let expiration = nextBankedResetExpiration(now: now) else { return nil }
         let deadline = now.addingTimeInterval(72 * 60 * 60)
-        return bankedResetExpirations?.filter { $0 > now && $0 <= deadline }.min()
+        return expiration <= deadline ? expiration : nil
     }
 
     public func due(interval: TimeInterval, now: Date = Date()) -> Bool {

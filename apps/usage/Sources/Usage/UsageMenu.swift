@@ -249,8 +249,8 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
                     showsCredits = true
                 }
                 let now = Date()
-                let expiration = snapshot.nextBankedResetExpiringSoon(now: now)
-                let expiresSoon = expiration != nil
+                let expiration = snapshot.nextBankedResetExpiration(now: now)
+                let expiresSoon = snapshot.nextBankedResetExpiringSoon(now: now) != nil
                 var resetText = resetSummary(snapshot.bankedResetCount)
                 if let expiration {
                     let hoursRemaining = max(0, Int(expiration.timeIntervalSince(now) / 3_600))
