@@ -202,30 +202,44 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         for profile in orderedProfiles {
             menu.addItem(.separator())
             let manage = NSMenu()
-            let header = NSMenuItem(title: profile.label, action: nil, keyEquivalent: "")
+            let header = NSMenuItem(title: "", action: nil, keyEquivalent: "")
             let font = NSFont.menuFont(ofSize: 0)
-            let title = NSMutableAttributedString()
+            let title = NSTextField(labelWithString: profile.label)
+            title.font = font
+            title.textColor = .labelColor
+            title.lineBreakMode = .byTruncatingTail
             let provider = profile.billingProvider?.rawValue ?? (profile.isGrok ? "grok" : (
                 profile.antigravitySnapshotPath != nil ? "google" : (profile.claudeSnapshotPath == nil ? "openai" : "claude")
             ))
             let darkMode = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let logos = darkMode ? Self.darkProviderLogos : Self.lightProviderLogos
-            if let logo = logos[provider] {
-                let attachment = NSTextAttachment()
-                attachment.image = logo
-                attachment.bounds = CGRect(x: 0, y: -3, width: 14, height: 14)
-                title.append(NSAttributedString(attachment: attachment))
-                title.append(NSAttributedString(string: "  "))
-            }
-            title.append(NSAttributedString(string: profile.label, attributes: [
-                .font: font, .foregroundColor: NSColor.labelColor
-            ]))
+            let nameViews: [NSView] = {
+                guard let logo = logos[provider] else { return [title] }
+                let logoView = NSImageView(image: logo)
+                logoView.imageScaling = .scaleProportionallyUpOrDown
+                logoView.translatesAutoresizingMaskIntoConstraints = false
+                NSLayoutConstraint.activate([
+                    logoView.widthAnchor.constraint(equalToConstant: 14),
+                    logoView.heightAnchor.constraint(equalToConstant: 14)
+                ])
+                return [logoView, title]
+            }()
+            let nameRow = NSStackView(views: nameViews)
+            nameRow.orientation = .horizontal
+            nameRow.alignment = .centerY
+            nameRow.spacing = 8
+            nameRow.translatesAutoresizingMaskIntoConstraints = false
+            let creditsLabel = NSTextField(labelWithString: "")
+            creditsLabel.font = font
+            creditsLabel.textColor = .tertiaryLabelColor
+            var resetLabel = NSTextField(labelWithString: "")
+            resetLabel.font = font
+            resetLabel.textColor = .tertiaryLabelColor
+            var showsCredits = false
             if let snapshot = profile.snapshot, profile.usesCodexCLI {
-                title.append(NSAttributedString(string: "    "))
                 if let credits = accountCreditSummary(snapshot) {
-                    title.append(NSAttributedString(string: "\(credits) • ", attributes: [
-                        .font: font, .foregroundColor: NSColor.tertiaryLabelColor
-                    ]))
+                    creditsLabel.stringValue = "\(credits) •"
+                    showsCredits = true
                 }
                 let now = Date()
                 let expiration = snapshot.nextBankedResetExpiringSoon(now: now)
@@ -240,11 +254,36 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
                 }
                 let resetColor = expiresSoon ? Self.expiringResetColor : NSColor.tertiaryLabelColor
                 let resetFont = expiresSoon ? NSFont.systemFont(ofSize: font.pointSize, weight: .semibold) : font
-                title.append(NSAttributedString(string: resetText, attributes: [
-                    .font: resetFont, .foregroundColor: resetColor
-                ]))
+                resetLabel = NSTextField(labelWithString: resetText)
+                resetLabel.font = resetFont
+                resetLabel.textColor = resetColor
             }
-            header.attributedTitle = title
+            let leadingInset: CGFloat = 17
+            let maxNameWidth = orderedProfiles.map { account -> CGFloat in
+                let label = NSTextField(labelWithString: account.label)
+                label.font = font
+                let accountProvider = account.billingProvider?.rawValue ?? (account.isGrok ? "grok" : (
+                    account.antigravitySnapshotPath != nil ? "google" : (account.claudeSnapshotPath == nil ? "openai" : "claude")
+                ))
+                let logoWidth: CGFloat = logos[accountProvider] == nil ? 0 : 22
+                return logoWidth + label.fittingSize.width
+            }.max() ?? title.fittingSize.width
+            let creditsColumnX = leadingInset + maxNameWidth + 6
+            let headerHost = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 24))
+            headerHost.addSubview(nameRow)
+            headerHost.addSubview(creditsLabel)
+            headerHost.addSubview(resetLabel)
+            for view in [nameRow, creditsLabel, resetLabel] { view.translatesAutoresizingMaskIntoConstraints = false }
+            NSLayoutConstraint.activate([
+                nameRow.leadingAnchor.constraint(equalTo: headerHost.leadingAnchor, constant: leadingInset),
+                nameRow.centerYAnchor.constraint(equalTo: headerHost.centerYAnchor),
+                nameRow.widthAnchor.constraint(equalToConstant: maxNameWidth),
+                creditsLabel.leadingAnchor.constraint(equalTo: headerHost.leadingAnchor, constant: creditsColumnX),
+                creditsLabel.centerYAnchor.constraint(equalTo: headerHost.centerYAnchor),
+                resetLabel.leadingAnchor.constraint(equalTo: showsCredits ? creditsLabel.trailingAnchor : headerHost.leadingAnchor, constant: showsCredits ? 8 : creditsColumnX),
+                resetLabel.centerYAnchor.constraint(equalTo: headerHost.centerYAnchor)
+            ])
+            header.view = headerHost
             header.submenu = manage
             menu.addItem(header)
             action("Rename…", #selector(rename(_:)), in: manage, id: profile.id)
