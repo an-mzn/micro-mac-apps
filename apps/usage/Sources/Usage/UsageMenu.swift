@@ -363,6 +363,15 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
 
     func menuDidClose(_ menu: NSMenu) { menuIsOpen = false }
 
+    private func refreshOpenMenuContents() {
+        guard menuIsOpen else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.menuIsOpen else { return }
+            self.menuNeedsUpdate(self.menu)
+            self.menu.update()
+        }
+    }
+
     private func usageRow(_ window: Window, in menu: NSMenu) {
         let title = NSTextField(labelWithString: shortWindowTitle(window))
         title.font = .menuFont(ofSize: 0)
@@ -580,7 +589,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             }
         }
         updateIcon()
-        if menuIsOpen { menu.update() }
+        refreshOpenMenuContents()
     }
 
     private func reloadUsageWidget() {
@@ -687,7 +696,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         }
         if quitPending && jobs.isEmpty { NSApp.reply(toApplicationShouldTerminate: true) }
         updateIcon()
-        if menuIsOpen { menu.update() }
+        refreshOpenMenuContents()
         schedule()
     }
 
@@ -741,7 +750,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         if !refreshBatch.isEmpty {
             guard !manualRefreshActive, !manualRefreshPending else { return }
             manualRefreshPending = true
-            if menuIsOpen { menu.update() }
+            refreshOpenMenuContents()
             return
         }
         beginRefreshBatch(manual: true)
@@ -771,10 +780,10 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
                 guard let self, self.manualRefreshToken == token, self.manualRefreshActive else { return }
                 self.manualRefreshShowingSavedReadings = true
-                if self.menuIsOpen { self.menu.update() }
+                self.refreshOpenMenuContents()
             }
         }
-        if menuIsOpen { menu.update() }
+        refreshOpenMenuContents()
         accounts.forEach { refresh($0.id) }
     }
 
