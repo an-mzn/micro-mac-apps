@@ -232,8 +232,11 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
                 let expiresSoon = expiration != nil
                 var resetText = resetSummary(snapshot.bankedResetCount)
                 if let expiration {
-                    let days = expiration.timeIntervalSince(now) / 86_400
-                    resetText += " → " + days.formatted(.number.precision(.fractionLength(1))) + "d"
+                    let hoursRemaining = max(0, Int(expiration.timeIntervalSince(now) / 3_600))
+                    let days = hoursRemaining / 24
+                    let hours = hoursRemaining % 24
+                    let timeRemaining = days > 0 ? "\(days)d \(hours)h" : "\(hours)h"
+                    resetText += " → " + timeRemaining
                 }
                 let resetColor = expiresSoon ? Self.expiringResetColor : NSColor.tertiaryLabelColor
                 let resetFont = expiresSoon ? NSFont.systemFont(ofSize: font.pointSize, weight: .semibold) : font
