@@ -83,6 +83,10 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
     }
     private var jobs: [UUID: Job] = [:]
     private var refreshBatch: Set<UUID> = []
+    private var manualRefreshPending = false
+    private var manualRefreshActive = false
+    private var manualRefreshShowingSavedReadings = false
+    private var manualRefreshToken: UUID?
     private var batchUpdated = false
     private var afterJob: [UUID: () -> Void] = [:]
     private var failures: [UUID: Failure] = [:]
@@ -235,7 +239,11 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             resetLabel.font = font
             resetLabel.textColor = .tertiaryLabelColor
             var showsCredits = false
-            if let snapshot = profile.snapshot, profile.usesCodexCLI {
+            let isManualRefreshLoading = manualRefreshActive && !manualRefreshShowingSavedReadings && refreshBatch.contains(profile.id)
+            if isManualRefreshLoading {
+                creditsLabel.stringValue = "Refreshing…"
+                showsCredits = true
+            } else if let snapshot = profile.snapshot, profile.usesCodexCLI {
                 if let credits = accountCreditSummary(snapshot) {
                     creditsLabel.stringValue = "\(credits) •"
                     showsCredits = true
@@ -293,7 +301,9 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
                 action("Reauthenticate…", #selector(reauthenticate(_:)), in: manage, id: profile.id)
             }
             action("Remove…", #selector(remove(_:)), in: manage, id: profile.id)
-            if let snapshot = profile.snapshot {
+            if isManualRefreshLoading {
+                info("Refreshing…", in: menu, color: .secondaryLabelColor)
+            } else if let snapshot = profile.snapshot {
                 if let amounts = snapshot.amounts {
                     for amount in amounts {
                         info("\(amount.label) · \(amount.displayValue)", in: menu)
@@ -308,7 +318,9 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             } else if let failure = failures[profile.id] {
                 info(failure.text, in: menu)
             }
-            if profile.isGrok, let snapshot = profile.snapshot {
+            if isManualRefreshLoading {
+                // Keep the title and account actions visible while temporarily hiding old values.
+            } else if profile.isGrok, let snapshot = profile.snapshot {
                 info("Manual reading · \(dateText(snapshot.at))", in: menu, color: .secondaryLabelColor)
             } else if profile.snapshot?.due(interval: interval) == true ||
                 (profile.snapshot != nil && failures[profile.id] != nil) {
@@ -317,7 +329,13 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
                 info("Waiting for first reading", in: menu)
             }
         }
-        if !refreshBatch.isEmpty { info("Refreshing accounts…", in: menu) }
+        if manualRefreshPending {
+            info("Refresh queued…", in: menu, color: .secondaryLabelColor)
+        } else if manualRefreshActive && manualRefreshShowingSavedReadings && !refreshBatch.isEmpty {
+            info("Refresh taking longer · Showing saved readings", in: menu, color: .secondaryLabelColor)
+        } else if !refreshBatch.isEmpty {
+            info("Refreshing accounts…", in: menu, color: .secondaryLabelColor)
+        }
         refreshRow(in: menu)
         if let loginID {
             action("Show Sign-In", #selector(showSignIn), in: menu)
@@ -646,6 +664,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
 
     private func finish<T>(_ id: UUID, work: Work, _ result: Result<T, Error>, complete: (Result<T, Error>) -> Void) {
         let next = afterJob.removeValue(forKey: id)
+        var runQueuedManualRefresh = false
         if work != .refresh || (next == nil && !quitPending) { complete(result) }
         if work == .refresh, refreshBatch.remove(id) != nil, refreshBatch.isEmpty {
             if batchUpdated && !quitPending { change { $0.lastRefreshed = Date() } }
@@ -654,8 +673,18 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
                 widgetReloadPending = false
             }
             batchUpdated = false
+            if manualRefreshActive {
+                manualRefreshActive = false
+                manualRefreshShowingSavedReadings = false
+                manualRefreshToken = nil
+            }
+            runQueuedManualRefresh = manualRefreshPending
+            manualRefreshPending = false
         }
         if !quitPending { next?() }
+        if runQueuedManualRefresh && !quitPending {
+            DispatchQueue.main.async { [weak self] in self?.beginRefreshBatch(manual: true) }
+        }
         if quitPending && jobs.isEmpty { NSApp.reply(toApplicationShouldTerminate: true) }
         updateIcon()
         if menuIsOpen { menu.update() }
@@ -709,6 +738,12 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         guard cli != nil || config.profiles.contains(where: { $0.localSnapshotPath != nil }) else {
             alert("CLI unavailable", "Select a Codex executable in Settings."); return
         }
+        if !refreshBatch.isEmpty {
+            guard !manualRefreshActive, !manualRefreshPending else { return }
+            manualRefreshPending = true
+            if menuIsOpen { menu.update() }
+            return
+        }
         beginRefreshBatch(manual: true)
     }
 
@@ -728,6 +763,17 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         guard !accounts.isEmpty else { return }
         refreshBatch = Set(accounts.map(\.id))
         batchUpdated = false
+        if manual {
+            manualRefreshActive = true
+            manualRefreshShowingSavedReadings = false
+            let token = UUID()
+            manualRefreshToken = token
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self, self.manualRefreshToken == token, self.manualRefreshActive else { return }
+                self.manualRefreshShowingSavedReadings = true
+                if self.menuIsOpen { self.menu.update() }
+            }
+        }
         if menuIsOpen { menu.update() }
         accounts.forEach { refresh($0.id) }
     }
