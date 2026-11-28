@@ -212,11 +212,11 @@ public struct Configuration: Codable, Equatable {
     public var menuProfile: UUID?
     public var menuWindow: String?
     public var menuWeeklyWindow: String?
-    public var menuShowsMostAvailable: Bool?
-    public var menuShowsLogo: Bool?
-    public var resetDisplayTimeLeft: Bool?
-    public var automaticAccountSorting: Bool?
-    public var accountSortOrder: String?
+    public var menuShowsMostAvailable: Bool? = true
+    public var menuShowsLogo: Bool? = true
+    public var resetDisplayTimeLeft: Bool? = true
+    public var automaticAccountSorting: Bool? = true
+    public var accountSortOrder: String? = "mostAvailable"
     public init() {}
 
     public var mostAvailable: (profile: Profile, window: Window)? {

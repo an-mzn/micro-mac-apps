@@ -13,7 +13,9 @@
 		33D36A969CAF871995853D5B /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F3A09D4A2F18386A0481EC /* Models.swift */; };
 		3855B373C29ACD7D8F6491A2 /* claude.svg in Resources */ = {isa = PBXBuildFile; fileRef = 457FC1D57E8892A4709605DC /* claude.svg */; };
 		4294639FF3A16A39DD21010A /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D7B47ACCAB106014060676F /* main.swift */; };
+		42CEEBEDF5D690A8AB94F782 /* deepseek.svg in Resources */ = {isa = PBXBuildFile; fileRef = 494D580327E4279F16D4EB8D /* deepseek.svg */; };
 		43A7C91E8B5A4E593D002926 /* BillingStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A073D0BE69D086BA4586616B /* BillingStatus.swift */; };
+		4594477918ED45A6EDAB325F /* grok.svg in Resources */ = {isa = PBXBuildFile; fileRef = F80757DE7C2922AF21EA8C87 /* grok.svg */; };
 		4CC3CA2D1C44847FB93D8B38 /* UsageCore.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 98DC776EA8BF46A86BCFE21B /* UsageCore.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		5582F9F5F4A00DB815600A4B /* UsageCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 98DC776EA8BF46A86BCFE21B /* UsageCore.framework */; };
 		5631383D2FD15A7B30D072A8 /* UsageWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C378ED9DAB351A619DA7169A /* UsageWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -29,6 +31,7 @@
 		AED010FAAD9CED7F8D6D5748 /* claude.svg in Resources */ = {isa = PBXBuildFile; fileRef = 457FC1D57E8892A4709605DC /* claude.svg */; };
 		B59FFB3E868F49E30333661B /* UsageCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 521E7FABCE89A43705DFE575 /* UsageCoreTests.swift */; };
 		BF414767A58B3E10527BC590 /* usage.svg in Resources */ = {isa = PBXBuildFile; fileRef = 9EAF06B622E9F87B1E049DB7 /* usage.svg */; };
+		C89D8911F1156AD19FC2E59E /* copilot.svg in Resources */ = {isa = PBXBuildFile; fileRef = BC357D873664DC8B564B641A /* copilot.svg */; };
 		CD876F4104286DEB3B1FDEE4 /* Client.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD2FD162F71C0E944B41B2AB /* Client.swift */; };
 		CDDA2B36754569BA30A087D9 /* usage.svg in Resources */ = {isa = PBXBuildFile; fileRef = 9EAF06B622E9F87B1E049DB7 /* usage.svg */; };
 		D867FE18CAA9642DBF50D8CB /* UsageCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 98DC776EA8BF46A86BCFE21B /* UsageCore.framework */; };
@@ -104,6 +107,7 @@
 /* Begin PBXFileReference section */
 		32E35EDCC29B3F5143AC81EE /* openai.svg */ = {isa = PBXFileReference; path = openai.svg; sourceTree = "<group>"; };
 		457FC1D57E8892A4709605DC /* claude.svg */ = {isa = PBXFileReference; path = claude.svg; sourceTree = "<group>"; };
+		494D580327E4279F16D4EB8D /* deepseek.svg */ = {isa = PBXFileReference; path = deepseek.svg; sourceTree = "<group>"; };
 		521E7FABCE89A43705DFE575 /* UsageCoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageCoreTests.swift; sourceTree = "<group>"; };
 		8D7B47ACCAB106014060676F /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		98DC776EA8BF46A86BCFE21B /* UsageCore.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = UsageCore.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -113,6 +117,7 @@
 		A7F3A09D4A2F18386A0481EC /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		AAC6E2D6C46C623CEC00689C /* AntigravityStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityStatus.swift; sourceTree = "<group>"; };
 		B3EB44F854C5D12BE280D4B6 /* google.svg */ = {isa = PBXFileReference; path = google.svg; sourceTree = "<group>"; };
+		BC357D873664DC8B564B641A /* copilot.svg */ = {isa = PBXFileReference; path = copilot.svg; sourceTree = "<group>"; };
 		C378ED9DAB351A619DA7169A /* UsageWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = UsageWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C9908F4590BA98ED2041BADA /* UsageMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageMenu.swift; sourceTree = "<group>"; };
 		DD2FD162F71C0E944B41B2AB /* Client.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Client.swift; sourceTree = "<group>"; };
@@ -121,6 +126,7 @@
 		E96D3669FE01C14590F563F2 /* Storage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Storage.swift; sourceTree = "<group>"; };
 		F6D9629EE8FDB043B38050F1 /* ClaudeStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeStatus.swift; sourceTree = "<group>"; };
 		F714CA8CBFD31458BD0E857E /* UsageWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageWidget.swift; sourceTree = "<group>"; };
+		F80757DE7C2922AF21EA8C87 /* grok.svg */ = {isa = PBXFileReference; path = grok.svg; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -173,7 +179,10 @@
 			isa = PBXGroup;
 			children = (
 				457FC1D57E8892A4709605DC /* claude.svg */,
+				BC357D873664DC8B564B641A /* copilot.svg */,
+				494D580327E4279F16D4EB8D /* deepseek.svg */,
 				B3EB44F854C5D12BE280D4B6 /* google.svg */,
+				F80757DE7C2922AF21EA8C87 /* grok.svg */,
 				32E35EDCC29B3F5143AC81EE /* openai.svg */,
 				9EAF06B622E9F87B1E049DB7 /* usage.svg */,
 				DEAA462A485584D6299B338F /* UsageDark.icns */,
@@ -379,7 +388,10 @@
 			files = (
 				138A0EB0363C125B1DDF4738 /* UsageDark.icns in Resources */,
 				AED010FAAD9CED7F8D6D5748 /* claude.svg in Resources */,
+				C89D8911F1156AD19FC2E59E /* copilot.svg in Resources */,
+				42CEEBEDF5D690A8AB94F782 /* deepseek.svg in Resources */,
 				61903CFF8F6941CD681BC1F3 /* google.svg in Resources */,
+				4594477918ED45A6EDAB325F /* grok.svg in Resources */,
 				94921102335B23F7902BF340 /* openai.svg in Resources */,
 				CDDA2B36754569BA30A087D9 /* usage.svg in Resources */,
 			);

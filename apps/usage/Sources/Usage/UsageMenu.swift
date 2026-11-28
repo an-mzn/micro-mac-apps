@@ -24,9 +24,8 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
     }
 
     private static func providerLogo(named name: String, tint: NSColor) -> NSImage? {
-        let symbols = ["grok": "g.circle", "copilot": "c.circle", "deepseek": "d.circle"]
-        let source = symbols[name].flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
-            ?? Bundle.main.url(forResource: name, withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
+        let source = Bundle.main.url(forResource: name, withExtension: "svg")
+            .flatMap { NSImage(contentsOf: $0) }
         guard let image = source else { return nil }
         let size = NSSize(width: 14, height: 14)
         let raster = NSImage(size: size)
@@ -543,9 +542,9 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         }
         var details = [window, week].compactMap { $0 }.map { "\($0.title) · \($0.remaining)% left" }
         if let mostAvailable { details.insert(mostAvailable.profile.label, at: 0) }
-        item.button?.toolTip = details.isEmpty ? "Usage" :
-            details.joined(separator: " | ") + (stale ? " · stale" : "")
-        item.button?.setAccessibilityLabel(item.button?.toolTip ?? "Usage")
+        item.button?.toolTip = nil
+        item.button?.setAccessibilityLabel(details.isEmpty ? "Usage" :
+            details.joined(separator: " | ") + (stale ? " · stale" : ""))
     }
 
     private func commit(_ next: Configuration) throws {
