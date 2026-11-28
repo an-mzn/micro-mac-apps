@@ -435,12 +435,15 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
 
     private func refreshRow(in menu: NSMenu) {
         menu.addItem(.separator())
+        let isRefreshing = !refreshBatch.isEmpty || manualRefreshPending
         let title = NSButton(title: "Refresh All", target: self, action: #selector(refreshAll))
         title.isBordered = false
         title.alignment = .left
-        title.contentTintColor = .labelColor
+        title.isEnabled = !isRefreshing
+        title.contentTintColor = isRefreshing ? .tertiaryLabelColor : .labelColor
         title.attributedTitle = NSAttributedString(string: "Refresh All", attributes: [
-            .font: NSFont.menuFont(ofSize: 0), .foregroundColor: NSColor.labelColor
+            .font: NSFont.menuFont(ofSize: 0),
+            .foregroundColor: isRefreshing ? NSColor.tertiaryLabelColor : NSColor.labelColor
         ])
         let last = NSTextField(labelWithString: config.lastRefreshed.map { "Last refreshed \(dateText($0))" } ?? "Not refreshed yet")
         last.font = .menuFont(ofSize: 0)
@@ -455,6 +458,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         row.addSubview(last)
         row.addSubview(shortcut)
         row.onHighlight = { highlighted in
+            guard !isRefreshing else { return }
             last.textColor = highlighted ? .labelColor : .tertiaryLabelColor
             shortcut.textColor = highlighted ? .labelColor : .tertiaryLabelColor
         }
@@ -470,8 +474,9 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             shortcut.centerYAnchor.constraint(equalTo: row.centerYAnchor),
             last.centerYAnchor.constraint(equalTo: row.centerYAnchor)
         ])
-        let entry = NSMenuItem(title: "Refresh All", action: #selector(refreshAll), keyEquivalent: "r")
+        let entry = NSMenuItem(title: "Refresh All", action: #selector(refreshAll), keyEquivalent: isRefreshing ? "" : "r")
         entry.target = self
+        entry.isEnabled = !isRefreshing
         entry.view = row
         menu.addItem(entry)
     }
