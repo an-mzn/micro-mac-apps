@@ -489,15 +489,16 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
     }
 
     private func shortWindowTitle(_ window: Window) -> String {
+        if [40_320, 43_200, 44_640].contains(window.minutes ?? -1) {
+            return window.bucketID == "codex" ? "Mnth" : "\(window.bucket) · Mnth"
+        }
         if window.bucketID == "antigravity" { return window.bucket }
         let duration: String
         switch window.minutes {
         case 300: duration = "5h"
         case 10_080: duration = "Wk"
-        case 40_320, 43_200, 44_640: duration = "Mnth"
         default: return window.title
         }
-        if duration == "Mnth", window.bucketID == "codex" { return "Mnth" }
         return window.bucketID == "codex" ? duration : "\(window.bucket) · \(duration)"
     }
 
