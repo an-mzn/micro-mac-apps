@@ -494,10 +494,10 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         switch window.minutes {
         case 300: duration = "5h"
         case 10_080: duration = "Wk"
-        case 40_320, 43_200, 44_640: duration = "Monthly"
+        case 40_320, 43_200, 44_640: duration = "Mnth"
         default: return window.title
         }
-        if duration == "Monthly", window.bucketID == "codex" { return "Codex · Monthly" }
+        if duration == "Mnth", window.bucketID == "codex" { return "Mnth" }
         return window.bucketID == "codex" ? duration : "\(window.bucket) · \(duration)"
     }
 
