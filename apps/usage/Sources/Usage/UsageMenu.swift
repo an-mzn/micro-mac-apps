@@ -376,6 +376,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         let title = NSTextField(labelWithString: shortWindowTitle(window))
         title.font = .menuFont(ofSize: 0)
         title.textColor = .labelColor
+        title.lineBreakMode = .byTruncatingTail
         let usageTitleWidth = (orderedProfiles.flatMap { $0.snapshot?.windows ?? [] } + [window])
             .map { candidate -> CGFloat in
                 let label = NSTextField(labelWithString: shortWindowTitle(candidate))
@@ -404,8 +405,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             remaining.centerYAnchor.constraint(equalTo: host.centerYAnchor),
             reset.leadingAnchor.constraint(greaterThanOrEqualTo: remaining.trailingAnchor, constant: 12),
             reset.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -20),
-            reset.centerYAnchor.constraint(equalTo: host.centerYAnchor),
-            reset.widthAnchor.constraint(greaterThanOrEqualToConstant: 180)
+            reset.centerYAnchor.constraint(equalTo: host.centerYAnchor)
         ])
         let entry = NSMenuItem(title: "", action: nil, keyEquivalent: "")
         entry.view = host
@@ -494,8 +494,10 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         switch window.minutes {
         case 300: duration = "5h"
         case 10_080: duration = "Wk"
+        case 40_320, 43_200, 44_640: duration = "Monthly"
         default: return window.title
         }
+        if duration == "Monthly", window.bucketID == "codex" { return "Codex · Monthly" }
         return window.bucketID == "codex" ? duration : "\(window.bucket) · \(duration)"
     }
 
