@@ -2,6 +2,12 @@
 
 A collection of small macOS apps and utilities. Each project has its own README with build instructions and limitations.
 
+| Usage | Corner Match | FocusBar |
+|:---:|:---:|:---:|
+| <img src="assets/usage-icon.png" width="128" alt="Usage app icon"> | <img src="assets/corner-match-icon.png" width="128" alt="Corner Match app icon"> | <img src="assets/focus-bar-icon.png" width="128" alt="FocusBar app icon"> |
+
+These are just a few of the small tools in the collection. There’s more to explore:
+
 - [Usage](apps/usage/README.md) — tracks Codex, Claude Code, and Google Antigravity allowances in the menu bar and widgets. [MIT licence](apps/usage/LICENSE).
 - [Corner Match](apps/corner-match/README.md) — native window corners for InDesign.
 - [FocusBar](apps/focus-bar/README.md) — a menu bar reminder for your current focus.
