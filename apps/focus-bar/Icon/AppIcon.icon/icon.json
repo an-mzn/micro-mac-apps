@@ -107,7 +107,15 @@
           "name": "Soft backdrop",
           "image-name": "backdrop.svg",
           "glass": false,
-          "opacity": 0.24
+          "opacity-specializations": [
+            {
+              "value": 0.24
+            },
+            {
+              "appearance": "dark",
+              "value": 0.09
+            }
+          ]
         }
       ]
     }
