@@ -1,6 +1,6 @@
 #import <AppKit/AppKit.h>
 
-// Loaded in InDesign via ExtendScript. No resident helper or timer is required.
+// Loaded in Adobe apps via ExtendScript. No resident helper or timer is required.
 static id appearanceObserver;
 
 static BOOL systemIsDark(void) {
@@ -11,12 +11,44 @@ static BOOL systemIsDark(void) {
     return dark;
 }
 
+static NSString *appleScriptQuoted(NSString *value) {
+    NSString *escaped = [value stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"];
+    escaped = [escaped stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
+    return [NSString stringWithFormat:@"\"%@\"", escaped];
+}
+
 static void syncAppearance(void) {
-    // The child process exits after the Apple event; InDesign's scripting DOM
-    // owns the preference change.
-    NSString *source = [NSString stringWithFormat:
-        @"tell application id \"com.adobe.InDesign\" to do script \"app.generalPreferences.uiBrightnessPreference = %@;\" language javascript",
-        systemIsDark() ? @"0.0" : @"1.0"];
+    // The child process exits after the Apple event; the target app applies its
+    // own preference through its scripting interface.
+    NSString *bundleID = NSBundle.mainBundle.bundleIdentifier;
+    NSString *preference;
+    if ([bundleID isEqualToString:@"com.adobe.InDesign"]) {
+        preference = systemIsDark()
+            ? @"app.generalPreferences.uiBrightnessPreference = 0.0;"
+            : @"app.generalPreferences.uiBrightnessPreference = 1.0;";
+    } else if ([bundleID caseInsensitiveCompare:@"com.adobe.illustrator"] == NSOrderedSame) {
+        preference = systemIsDark()
+            ? @"app.preferences.setRealPreference('uiBrightness', 0.0);"
+            : @"app.preferences.setRealPreference('uiBrightness', 1.0);";
+    } else if ([bundleID caseInsensitiveCompare:@"com.adobe.Photoshop"] == NSOrderedSame) {
+        preference = [NSString stringWithFormat:
+            @"var ref = new ActionReference();"
+             "ref.putProperty(charIDToTypeID('Prpr'), stringIDToTypeID('interfacePrefs'));"
+             "ref.putEnumerated(charIDToTypeID('capp'), charIDToTypeID('Ordn'), charIDToTypeID('Trgt'));"
+             "var d = new ActionDescriptor(); d.putReference(charIDToTypeID('null'), ref);"
+             "var p = new ActionDescriptor(); p.putEnumerated(stringIDToTypeID('kuiBrightnessLevel'),"
+             "stringIDToTypeID('uiBrightnessLevelEnumType'), stringIDToTypeID('%@'));"
+             "d.putObject(charIDToTypeID('T   '), stringIDToTypeID('interfacePrefs'), p);"
+             "executeAction(charIDToTypeID('setd'), d, DialogModes.NO);",
+            systemIsDark() ? @"kPanelBrightnessDarkGray" : @"kPanelBrightnessLightGray"];
+    } else {
+        NSLog(@"Appearance Sync does not support host app %@", bundleID);
+        return;
+    }
+    NSString *command = [bundleID isEqualToString:@"com.adobe.InDesign"] ? @"do script" : @"do javascript";
+    NSString *source = [NSString stringWithFormat:@"tell application id %@ to %@ %@%@",
+        appleScriptQuoted(bundleID), command, appleScriptQuoted(preference),
+        [command isEqualToString:@"do script"] ? @" language javascript" : @""];
     NSTask *task = [[NSTask alloc] init];
     task.executableURL = [NSURL fileURLWithPath:@"/usr/bin/osascript"];
     task.arguments = @[@"-e", source];
