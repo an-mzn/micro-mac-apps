@@ -5,10 +5,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate, N
     private let defaultsKey = "focusText"
     private let defaultText = ""
     private let maximumLength = 30
-    private final class KeyablePopoverWindow: NSWindow {
-        override var canBecomeKey: Bool { true }
-    }
-
     private let popover = NSPopover()
     private let field = NSTextField()
 
@@ -30,11 +26,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate, N
         popover.behavior = .transient
         popover.delegate = self
         installEditMenu()
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.popover.isShown,
+                  event.window === self.field.window,
+                  let editor = self.field.currentEditor(),
+                  event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command else {
+                return event
+            }
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "a": editor.selectAll(nil)
+            case "c": editor.copy(nil)
+            case "v": editor.paste(nil)
+            case "x": editor.cut(nil)
+            default: return event
+            }
+            return nil
+        }
     }
 
-    func popoverWillShow(_ notification: Notification) {
-        if let window = popover.contentViewController?.view.window {
-            object_setClass(window, KeyablePopoverWindow.self)
+    func popoverDidShow(_ notification: Notification) {
+        field.window?.makeKey()
+        field.selectText(nil)
+        if let editor = field.currentEditor() as? NSTextView {
+            editor.isAutomaticTextReplacementEnabled = true
+            editor.isAutomaticDashSubstitutionEnabled = true
         }
     }
 
@@ -79,18 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate, N
             return
         }
         field.stringValue = UserDefaults.standard.string(forKey: defaultsKey) ?? defaultText
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(ignoringOtherApps: true)
-        guard let window = field.window else { return }
-        window.makeKey()
-        window.makeFirstResponder(field)
-        if let editor = window.fieldEditor(true, for: field) as? NSTextView {
-            editor.isAutomaticTextReplacementEnabled = true
-            editor.isAutomaticSpellingCorrectionEnabled = true
-            editor.isAutomaticQuoteSubstitutionEnabled = true
-            editor.isAutomaticDashSubstitutionEnabled = true
-        }
-        field.selectText(nil)
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }
 
     @objc private func finishEditing() {
@@ -107,14 +112,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate, N
         guard let field = notification.object as? NSTextField else { return }
         guard field.stringValue.count > maximumLength else { return }
         field.stringValue = String(field.stringValue.prefix(maximumLength))
-    }
-
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        textView.isAutomaticTextReplacementEnabled = true
-        textView.isAutomaticSpellingCorrectionEnabled = true
-        textView.isAutomaticQuoteSubstitutionEnabled = true
-        textView.isAutomaticDashSubstitutionEnabled = true
-        return false
     }
 }
 
