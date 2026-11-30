@@ -20,10 +20,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate, N
         field.delegate = self
         field.target = self
         field.action = #selector(finishEditing)
+        field.allowsEditingTextAttributes = false
         controller.view.addSubview(field)
         popover.contentViewController = controller
         popover.behavior = .transient
         popover.delegate = self
+        installEditMenu()
+    }
+
+    private func installEditMenu() {
+        let mainMenu = NSMenu()
+        let editMenuItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenuItem.submenu = editMenu
+        mainMenu.addItem(editMenuItem)
+        NSApp.mainMenu = mainMenu
     }
 
     private func updateTitle() {
@@ -68,9 +86,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate, N
     }
 
     func controlTextDidChange(_ notification: Notification) {
-        guard let field = notification.object as? NSTextField,
-              field.stringValue.count > maximumLength else { return }
+        guard let field = notification.object as? NSTextField else { return }
+        if let editor = field.currentEditor() as? NSTextView {
+            editor.isAutomaticTextReplacementEnabled = true
+        }
+        guard field.stringValue.count > maximumLength else { return }
         field.stringValue = String(field.stringValue.prefix(maximumLength))
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        textView.isAutomaticTextReplacementEnabled = true
+        return false
     }
 }
 
