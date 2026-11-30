@@ -1,0 +1,61 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "srgb:0.91,0.93,0.96,1.0"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": "system-dark"
+    }
+  ],
+  "groups": [
+    {
+      "name": "Prismatic edge",
+      "layers": [
+        {
+          "name": "Cyan, amber and violet",
+          "image-name": "prismatic-rim.svg",
+          "glass": false
+        }
+      ]
+    },
+    {
+      "name": "Clear glass",
+      "layers": [
+        {
+          "name": "Rounded bar",
+          "image-name": "bar.svg",
+          "glass": true,
+          "opacity": 0.58
+        }
+      ],
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.78
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.39
+      }
+    },
+    {
+      "name": "Subtle diagonal light",
+      "layers": [
+        {
+          "name": "Soft backdrop",
+          "image-name": "backdrop.svg",
+          "glass": false,
+          "opacity": 0.24
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

@@ -5,6 +5,8 @@
     <key>CFBundleIdentifier</key><string>com.ayanmamun.focusbar</string>
     <key>CFBundleName</key><string>FocusBar</string>
     <key>CFBundleDisplayName</key><string>FocusBar</string>
+    <key>CFBundleIconName</key><string>AppIcon</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
