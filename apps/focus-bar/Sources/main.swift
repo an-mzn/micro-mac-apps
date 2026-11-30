@@ -5,6 +5,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate, N
     private let defaultsKey = "focusText"
     private let defaultText = ""
     private let maximumLength = 30
+    private final class KeyablePopoverWindow: NSWindow {
+        override var canBecomeKey: Bool { true }
+    }
+
     private let popover = NSPopover()
     private let field = NSTextField()
 
@@ -26,6 +30,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate, N
         popover.behavior = .transient
         popover.delegate = self
         installEditMenu()
+    }
+
+    func popoverWillShow(_ notification: Notification) {
+        if let window = popover.contentViewController?.view.window {
+            object_setClass(window, KeyablePopoverWindow.self)
+        }
     }
 
     private func installEditMenu() {
@@ -71,7 +81,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate, N
         field.stringValue = UserDefaults.standard.string(forKey: defaultsKey) ?? defaultText
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         NSApp.activate(ignoringOtherApps: true)
-        field.window?.makeKey()
+        guard let window = field.window else { return }
+        window.makeKey()
+        window.makeFirstResponder(field)
+        if let editor = window.fieldEditor(true, for: field) as? NSTextView {
+            editor.isAutomaticTextReplacementEnabled = true
+            editor.isAutomaticSpellingCorrectionEnabled = true
+            editor.isAutomaticQuoteSubstitutionEnabled = true
+            editor.isAutomaticDashSubstitutionEnabled = true
+        }
         field.selectText(nil)
     }
 
@@ -87,15 +105,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate, N
 
     func controlTextDidChange(_ notification: Notification) {
         guard let field = notification.object as? NSTextField else { return }
-        if let editor = field.currentEditor() as? NSTextView {
-            editor.isAutomaticTextReplacementEnabled = true
-        }
         guard field.stringValue.count > maximumLength else { return }
         field.stringValue = String(field.stringValue.prefix(maximumLength))
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         textView.isAutomaticTextReplacementEnabled = true
+        textView.isAutomaticSpellingCorrectionEnabled = true
+        textView.isAutomaticQuoteSubstitutionEnabled = true
+        textView.isAutomaticDashSubstitutionEnabled = true
         return false
     }
 }
