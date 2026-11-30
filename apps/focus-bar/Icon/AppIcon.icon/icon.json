@@ -15,9 +15,60 @@
       "name": "Prismatic edge",
       "layers": [
         {
-          "name": "Cyan, amber and violet",
-          "image-name": "prismatic-rim.svg",
-          "glass": false
+          "name": "Red reflection (Dark)",
+          "image-name": "dark-red-ribbon.png",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 0
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "name": "Outer reflection (Dark)",
+          "image-name": "dark-edge-reflection.png",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 0
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "name": "Soft prismatic glow",
+          "image-name": "prismatic-glow.png",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "name": "White refraction (Dark)",
+          "image-name": "prismatic-glow-dark.png",
+          "glass": false,
+          "opacity-specializations": [
+            {
+              "value": 0
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            }
+          ]
         }
       ]
     },
@@ -28,7 +79,15 @@
           "name": "Rounded bar",
           "image-name": "bar.svg",
           "glass": true,
-          "opacity": 0.58
+          "opacity": 0.58,
+          "fill-specializations": [
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.025,0.035,0.055,1.0"
+              }
+            }
+          ]
         }
       ],
       "specular": true,
