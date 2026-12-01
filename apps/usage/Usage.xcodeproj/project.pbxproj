@@ -29,8 +29,10 @@
 		A370E19A6C2E833BFAD56318 /* Storage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E96D3669FE01C14590F563F2 /* Storage.swift */; };
 		A77C2B6579E9884B05F5E7EC /* UsageWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = F714CA8CBFD31458BD0E857E /* UsageWidget.swift */; };
 		AED010FAAD9CED7F8D6D5748 /* claude.svg in Resources */ = {isa = PBXBuildFile; fileRef = 457FC1D57E8892A4709605DC /* claude.svg */; };
+		B19F55CD7D490CD8B4450A02 /* RefreshUsageIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA85C69F56E73B8DC526AC0B /* RefreshUsageIntent.swift */; };
 		B59FFB3E868F49E30333661B /* UsageCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 521E7FABCE89A43705DFE575 /* UsageCoreTests.swift */; };
 		BF414767A58B3E10527BC590 /* usage.svg in Resources */ = {isa = PBXBuildFile; fileRef = 9EAF06B622E9F87B1E049DB7 /* usage.svg */; };
+		C88E557A36C3107B8499389F /* RefreshUsageIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA85C69F56E73B8DC526AC0B /* RefreshUsageIntent.swift */; };
 		C89D8911F1156AD19FC2E59E /* copilot.svg in Resources */ = {isa = PBXBuildFile; fileRef = BC357D873664DC8B564B641A /* copilot.svg */; };
 		CD876F4104286DEB3B1FDEE4 /* Client.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD2FD162F71C0E944B41B2AB /* Client.swift */; };
 		CDDA2B36754569BA30A087D9 /* usage.svg in Resources */ = {isa = PBXBuildFile; fileRef = 9EAF06B622E9F87B1E049DB7 /* usage.svg */; };
@@ -127,6 +129,7 @@
 		F6D9629EE8FDB043B38050F1 /* ClaudeStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeStatus.swift; sourceTree = "<group>"; };
 		F714CA8CBFD31458BD0E857E /* UsageWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageWidget.swift; sourceTree = "<group>"; };
 		F80757DE7C2922AF21EA8C87 /* grok.svg */ = {isa = PBXFileReference; path = grok.svg; sourceTree = "<group>"; };
+		FA85C69F56E73B8DC526AC0B /* RefreshUsageIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshUsageIntent.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -231,9 +234,18 @@
 			children = (
 				6B655B007A69F288B9398174 /* Usage */,
 				F3FE9D496E9AC41A35F4A091 /* UsageCore */,
+				E95392BF9A6CC740F7712C99 /* UsageShared */,
 				AA8CF3EE910CEF81F06F9CF8 /* UsageWidget */,
 			);
 			path = Sources;
+			sourceTree = "<group>";
+		};
+		E95392BF9A6CC740F7712C99 /* UsageShared */ = {
+			isa = PBXGroup;
+			children = (
+				FA85C69F56E73B8DC526AC0B /* RefreshUsageIntent.swift */,
+			);
+			path = UsageShared;
 			sourceTree = "<group>";
 		};
 		F3FE9D496E9AC41A35F4A091 /* UsageCore */ = {
@@ -415,6 +427,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B19F55CD7D490CD8B4450A02 /* RefreshUsageIntent.swift in Sources */,
 				A77C2B6579E9884B05F5E7EC /* UsageWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -423,6 +436,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C88E557A36C3107B8499389F /* RefreshUsageIntent.swift in Sources */,
 				64BCA7BA98BF2671AF05569C /* UsageMenu.swift in Sources */,
 				4294639FF3A16A39DD21010A /* main.swift in Sources */,
 			);
@@ -595,6 +609,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.an-mzn.codex-usage.CodexUsage.widget";
 				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) USAGE_WIDGET_EXTENSION";
 			};
 			name = Debug;
 		};
@@ -613,6 +628,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = "com.an-mzn.codex-usage.CodexUsage.widget";
 				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) USAGE_WIDGET_EXTENSION";
 			};
 			name = Release;
 		};

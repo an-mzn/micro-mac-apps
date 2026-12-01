@@ -185,6 +185,11 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         schedule()
     }
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.contains(where: { $0.scheme == "codex-usage" && $0.host == "refresh" }) else { return }
+        refreshAll()
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !jobs.isEmpty else { return .terminateNow }
         quitPending = true
@@ -276,11 +281,16 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
                 return logoWidth + label.fittingSize.width
             }.max() ?? title.fittingSize.width
             let creditsColumnX = leadingInset + maxNameWidth + 6
-            let headerHost = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 24))
+            let headerHost = HighlightMenuRow(frame: NSRect(x: 0, y: 0, width: 440, height: 24))
+            let disclosure = NSImageView(image: NSImage(systemSymbolName: "chevron.right", accessibilityDescription: "Opens account actions")!)
+            disclosure.contentTintColor = .tertiaryLabelColor
+            disclosure.imageScaling = .scaleProportionallyDown
+            let resetHighlightColor = resetLabel.textColor
             headerHost.addSubview(nameRow)
             headerHost.addSubview(creditsLabel)
             headerHost.addSubview(resetLabel)
-            for view in [nameRow, creditsLabel, resetLabel] { view.translatesAutoresizingMaskIntoConstraints = false }
+            headerHost.addSubview(disclosure)
+            for view in [nameRow, creditsLabel, resetLabel, disclosure] { view.translatesAutoresizingMaskIntoConstraints = false }
             NSLayoutConstraint.activate([
                 nameRow.leadingAnchor.constraint(equalTo: headerHost.leadingAnchor, constant: leadingInset),
                 nameRow.centerYAnchor.constraint(equalTo: headerHost.centerYAnchor),
@@ -288,8 +298,20 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
                 creditsLabel.leadingAnchor.constraint(equalTo: headerHost.leadingAnchor, constant: creditsColumnX),
                 creditsLabel.centerYAnchor.constraint(equalTo: headerHost.centerYAnchor),
                 resetLabel.leadingAnchor.constraint(equalTo: showsCredits ? creditsLabel.trailingAnchor : headerHost.leadingAnchor, constant: showsCredits ? 8 : creditsColumnX),
-                resetLabel.centerYAnchor.constraint(equalTo: headerHost.centerYAnchor)
+                resetLabel.trailingAnchor.constraint(lessThanOrEqualTo: disclosure.leadingAnchor, constant: -8),
+                resetLabel.centerYAnchor.constraint(equalTo: headerHost.centerYAnchor),
+                disclosure.trailingAnchor.constraint(equalTo: headerHost.trailingAnchor, constant: -20),
+                disclosure.centerYAnchor.constraint(equalTo: headerHost.centerYAnchor),
+                disclosure.widthAnchor.constraint(equalToConstant: 8),
+                disclosure.heightAnchor.constraint(equalToConstant: 12)
             ])
+            resetLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            resetLabel.lineBreakMode = .byTruncatingTail
+            headerHost.onHighlight = { highlighted in
+                creditsLabel.textColor = highlighted ? .labelColor : .tertiaryLabelColor
+                resetLabel.textColor = highlighted ? .labelColor : resetHighlightColor
+                disclosure.contentTintColor = highlighted ? .labelColor : .tertiaryLabelColor
+            }
             header.view = headerHost
             header.submenu = manage
             menu.addItem(header)
@@ -428,7 +450,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
     }
 
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-        for case let row as RefreshMenuRow in menu.items.compactMap(\.view) {
+        for case let row as HighlightMenuRow in menu.items.compactMap(\.view) {
             row.highlighted = item?.view === row
         }
     }
@@ -453,7 +475,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         shortcut.font = .menuFont(ofSize: 0)
         shortcut.textColor = .tertiaryLabelColor
         shortcut.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let row = RefreshMenuRow(frame: NSRect(x: 0, y: 0, width: 440, height: 28))
+        let row = HighlightMenuRow(frame: NSRect(x: 0, y: 0, width: 440, height: 28))
         row.addSubview(title)
         row.addSubview(last)
         row.addSubview(shortcut)
@@ -584,13 +606,14 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
 
     private func commit(_ next: Configuration) throws {
         guard !loadFailed else { throw UsageError.rejected }
-        let widgetDataChanged = widgetProfileStates(config) != widgetProfileStates(next)
+        let widgetDataChanged = config.lastRefreshed != next.lastRefreshed
+            || widgetProfileStates(config) != widgetProfileStates(next)
         try storage.save(next)
         config = next
         storageProblem = false
         rebuildAccountSettingsPage()
         if widgetDataChanged {
-            if refreshBatch.isEmpty {
+            if refreshBatch.isEmpty && !widgetReloadPending {
                 reloadUsageWidget()
             } else {
                 widgetReloadPending = true
@@ -739,6 +762,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
                     try self.commit(next)
                     self.batchUpdated = true
                 }
+                if self.manualRefreshActive { self.batchUpdated = true }
                 self.failures.removeValue(forKey: id)
             } catch let error as UsageError where error == .cancelled {
                 return
@@ -751,7 +775,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         }
     }
 
-    @objc private func refreshAll() {
+    @objc func refreshAll() {
         guard cli != nil || config.profiles.contains(where: { $0.localSnapshotPath != nil }) else {
             alert("CLI unavailable", "Select a Codex executable in Settings."); return
         }
@@ -1649,7 +1673,7 @@ private final class AccountDropRow: NSView {
     }
 }
 
-private final class RefreshMenuRow: NSView {
+private final class HighlightMenuRow: NSView {
     var onHighlight: ((Bool) -> Void)?
     var highlighted = false {
         didSet {

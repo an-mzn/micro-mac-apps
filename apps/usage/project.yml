@@ -37,6 +37,7 @@ targets:
     platform: macOS
     sources:
       - Sources/Usage
+      - Sources/UsageShared
       - path: Assets/UsageDark.icns
         buildPhase: resources
       - path: Assets/usage.svg
@@ -67,11 +68,15 @@ targets:
       properties:
         CFBundleDisplayName: Usage
         CFBundleIconFile: UsageDark.icns
-        CFBundleVersion: "53"
+        CFBundleVersion: "58"
         CFBundleName: Usage
         LSMinimumSystemVersion: "14.0"
         LSUIElement: true
         NSHighResolutionCapable: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.an-mzn.codex-usage.refresh
+            CFBundleURLSchemes:
+              - codex-usage
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.an-mzn.codex-usage.CodexUsage
@@ -80,6 +85,7 @@ targets:
     platform: macOS
     sources:
       - Sources/UsageWidget
+      - Sources/UsageShared
       - path: Assets/usage.svg
         buildPhase: resources
       - path: Assets/openai.svg
@@ -92,7 +98,7 @@ targets:
       path: Widget-Info.plist
       properties:
         CFBundleDisplayName: Usage
-        CFBundleVersion: "53"
+        CFBundleVersion: "58"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     dependencies:
@@ -106,6 +112,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.an-mzn.codex-usage.CodexUsage.widget
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) USAGE_WIDGET_EXTENSION"
         APPLICATION_EXTENSION_API_ONLY: YES
         ENABLE_APP_SANDBOX: YES
   UsageCoreTests:

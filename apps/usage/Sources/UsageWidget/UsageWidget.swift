@@ -98,17 +98,13 @@ private struct UsageProvider: TimelineProvider {
     func getSnapshot(in context: Context, completion: @escaping (UsageEntry) -> Void) { completion(read()) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<UsageEntry>) -> Void) {
         let entry = read()
-        let horizon = entry.date.addingTimeInterval(12 * 3600)
+        let horizon = entry.date.addingTimeInterval(3600)
         var dates = Set<Date>()
-        var hasLaterChanges = false
         for account in entry.accounts.prefix(3) {
             for reset in ([account.fiveHour?.reset, account.weekly?.reset] + account.quotas.map(\.reset)).compactMap({ $0 }) {
                 var date = entry.date
                 while let boundary = ResetCountdown.nextChange(reset: reset, after: date), boundary > date {
-                    guard boundary <= horizon else {
-                        hasLaterChanges = true
-                        break
-                    }
+                    guard boundary < horizon else { break }
                     dates.insert(boundary)
                     date = boundary
                 }
@@ -117,7 +113,7 @@ private struct UsageProvider: TimelineProvider {
         let updates = dates.sorted().map {
             UsageEntry(date: $0, accounts: entry.accounts, refreshed: entry.refreshed, status: entry.status)
         }
-        completion(Timeline(entries: [entry] + updates, policy: hasLaterChanges ? .after(horizon) : .never))
+        completion(Timeline(entries: [entry] + updates, policy: .after(horizon)))
     }
     private func read() -> UsageEntry {
         guard let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else {
@@ -358,6 +354,9 @@ private struct UsageWidgetView: View {
             }
             Text("Usage").font(.system(size: 14, weight: .semibold))
             Spacer(minLength: 0)
+            if family == .systemSmall {
+                refreshButton
+            }
         }
         .offset(x: -2, y: -3)
     }
@@ -440,8 +439,19 @@ private struct UsageWidgetView: View {
                     .foregroundStyle(Color.primary.opacity(0.72))
             }
             Spacer(minLength: 0)
-            Image(systemName: "arrow.clockwise").font(.system(size: 9, weight: .medium)).foregroundStyle(Color.primary.opacity(0.72))
+            refreshButton
         }
+    }
+    private var refreshButton: some View {
+        Button(intent: RefreshUsageIntent()) {
+            Image(systemName: "arrow.clockwise")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.primary.opacity(0.72))
+                .frame(width: 28, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Refresh usage")
     }
     private func gaugeColor(_ remaining: Int) -> Color {
         if remaining <= 15 { return .orange }; if remaining <= 35 { return .yellow }; return .green
