@@ -2,8 +2,9 @@
 
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
-const width = canvas.width;
-const height = canvas.height;
+const referenceWidth = canvas.width;
+const referenceHeight = canvas.height;
+const view = {x:0, y:0, background:$('background-color').value, stroke:$('stroke-color').value};
 const limit = 64;
 let shapes = [];
 const undoStack = [];
@@ -22,12 +23,18 @@ let liveCapture = null;
 let runningScript = false;
 let recordingScript = false;
 let renderStage;
+let renderExport;
+let exportCanvas;
 const status = message => { $('status').textContent = message; };
 $('script').value = example;
 
+function visibleShapes() {
+  if (mode === 'script') return tracks.map(track => sample(track, time)).filter(Boolean);
+  return gesture?.draft ? [...shapes, gesture.draft] : shapes;
+}
+
 function render() {
-  if (mode === 'script') renderStage?.(tracks.map(track => sample(track, time)).filter(Boolean));
-  else renderStage?.(gesture?.draft ? [...shapes, gesture.draft] : shapes);
+  renderStage?.(visibleShapes(), view);
   const overlay = $('selection');
   overlay.replaceChildren();
   if (mode === 'drawing' && selected && !gesture?.draft && !recorder) {
@@ -48,6 +55,12 @@ function render() {
   $('delete').disabled = !canEdit || !selected;
   $('undo').disabled = !canEdit || !undoStack.length;
   $('redo').disabled = !canEdit || !redoStack.length;
+  const selectedColor = $('selected-color');
+  selectedColor.disabled = !canEdit || !selected;
+  const color = canEdit ? selected?.color ?? view.stroke : view.stroke;
+  if (selectedColor.value !== color) selectedColor.value = color;
+  $('aspect').disabled = !!recorder || !!gesture;
+  for (const control of $('canvas-size').elements) control.disabled = $('aspect').disabled;
 }
 
 function snapshotDrawing() {
@@ -76,7 +89,7 @@ $('redo').onclick = () => restoreEdit(redoStack, undoStack);
 
 function point(event) {
   const box = canvas.getBoundingClientRect();
-  return {x:(event.clientX-box.left)*width/box.width, y:(event.clientY-box.top)*height/box.height};
+  return {x:view.x + (event.clientX-box.left)*canvas.width/box.width, y:view.y + (event.clientY-box.top)*canvas.height/box.height};
 }
 
 function segmentDistance(shape, p) {
@@ -86,7 +99,7 @@ function segmentDistance(shape, p) {
 }
 
 function hit(p) {
-  const tolerance = 7 * width / canvas.getBoundingClientRect().width;
+  const tolerance = 7 * canvas.width / canvas.getBoundingClientRect().width;
   const front = [...shapes].reverse();
   return front.find(shape => (shape.type === 'line' ? segmentDistance(shape,p) :
     Math.abs(Math.hypot(p.x-shape.x,p.y-shape.y)-shape.r)) <= tolerance)
@@ -300,12 +313,74 @@ function download(blob, extension, name = 'contour-' + new Date().toISOString().
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
-$('snapshot').onclick = () => {
-  canvas.toBlob(blob => {
-    if (blob) { download(blob,'png'); status('PNG exported.'); }
-    else status('The browser could not export this frame.');
-  },'image/png');
+function resizeCanvas(width, height) {
+  if (recorder || gesture) return;
+  canvas.width = width;
+  canvas.height = height;
+  view.x = (referenceWidth - width) / 2;
+  view.y = (referenceHeight - height) / 2;
+  $('selection').setAttribute('viewBox', [view.x, view.y, width, height].join(' '));
+  const ratio = width / height;
+  canvas.parentElement.style.setProperty('--ratio', ratio);
+  canvas.parentElement.style.setProperty('--frame-width', 'calc(max(260px, 100dvh - 265px) * ' + ratio + ')');
+  $('resolution').textContent = width + ' × ' + height;
+  $('canvas-width').value = width;
+  $('canvas-height').value = height;
+  render();
+}
+
+$('aspect').onchange = () => {
+  const preset = $('aspect').value;
+  $('canvas-size').hidden = preset !== 'custom';
+  if (preset !== 'custom') resizeCanvas(...preset.split('x').map(Number));
 };
+$('canvas-size').onsubmit = event => {
+  event.preventDefault();
+  resizeCanvas($('canvas-width').valueAsNumber, $('canvas-height').valueAsNumber);
+};
+for (const [id, field] of [['background-color','background'], ['stroke-color','stroke']]) {
+  $(id).oninput = () => {
+    view[field] = $(id).value;
+    render();
+  };
+}
+$('selected-color').onchange = () => {
+  if (mode !== 'drawing' || !selected || gesture) return;
+  const color = $('selected-color').value;
+  if (color === selected.color) return;
+  rememberEdit(snapshotDrawing());
+  selected.color = color;
+  render();
+  canvas.focus();
+};
+
+function savePng(transparent) {
+  try {
+    let source = canvas;
+    if (transparent) {
+      if (!exportCanvas) {
+        const surface = document.createElement('canvas');
+        renderExport = createRenderer(surface, limit);
+        exportCanvas = surface;
+      }
+      exportCanvas.width = canvas.width;
+      exportCanvas.height = canvas.height;
+      renderExport(visibleShapes(), {...view, transparent:true});
+      source = exportCanvas;
+    }
+    source.toBlob(blob => {
+      if (!blob) { status('The browser could not export this frame.'); return; }
+      download(blob, 'png', transparent ? 'contour-transparent' : undefined);
+      status(transparent ? 'Transparent PNG exported.' : 'PNG exported.');
+    },'image/png');
+  } catch (error) {
+    status(error.message);
+  }
+}
+
+$('snapshot').onclick = () => savePng(false);
+$('snapshot-transparent').onclick = () => savePng(true);
+
 function unlockRecording() {
   clearInterval(liveCapture);
   liveCapture = null;
@@ -371,5 +446,5 @@ try {
   render();
 } catch (error) {
   status(error.message);
-  for (const id of ['run','record','snapshot','draw','line']) $(id).disabled = true;
+  for (const id of ['run','record','snapshot','snapshot-transparent','draw','line','aspect','background-color','stroke-color']) $(id).disabled = true;
 }

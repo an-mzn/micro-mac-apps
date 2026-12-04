@@ -1,8 +1,7 @@
 'use strict';
 
 function createRenderer(canvas, limit) {
-  const {width, height} = canvas;
-  const gl = canvas.getContext('webgl2', {preserveDrawingBuffer:true, alpha:false, antialias:false});
+  const gl = canvas.getContext('webgl2', {preserveDrawingBuffer:true, alpha:true, premultipliedAlpha:false, antialias:false});
   if (!gl) throw new Error('WebGL 2 is required. Open this file in a browser with hardware acceleration enabled.');
   const program = gl.createProgram();
   function attach(type, source) {
@@ -23,13 +22,19 @@ function createRenderer(canvas, limit) {
   uniform int count;
   uniform vec4 geometry[${limit}];
   uniform vec4 style[${limit}];
+  uniform vec2 size;
+  uniform vec2 origin;
+  uniform vec4 background;
   out vec4 color;
   void main() {
-    vec2 p = vec2(gl_FragCoord.x, ${height}.0 - gl_FragCoord.y);
+    vec2 p = origin + vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
     float nearest = 10000.0;
     float second = 10000.0;
     float firstOpacity = 0.0;
     float secondOpacity = 0.0;
+    vec3 firstColor = vec3(0.0);
+    vec3 secondColor = vec3(0.0);
+    vec3 inkColor = vec3(0.0);
     float ink = 0.0;
     for (int i = 0; i < ${limit}; i++) {
       if (i >= count) break;
@@ -37,18 +42,23 @@ function createRenderer(canvas, limit) {
       vec4 s = style[i];
       vec2 delta = p - g.xy;
       float d;
-      if (s.x < 0.5) {
+      if (s.a > 0.0) {
         d = abs(length(delta) - g.z);
       } else {
         vec2 axis = g.zw - g.xy;
         d = length(delta - axis * clamp(dot(delta, axis) / max(dot(axis, axis), .001), 0.0, 1.0));
       }
-      ink = max(ink, s.y * (1.0 - smoothstep(.35, 1.35, d)));
+      float opacity = abs(s.a);
+      float coverage = opacity * (1.0 - smoothstep(.35, 1.35, d));
+      if (coverage > ink) {
+        ink = coverage;
+        inkColor = s.rgb;
+      }
       if (d < nearest) {
-        second = nearest; secondOpacity = firstOpacity;
-        nearest = d; firstOpacity = s.y;
+        second = nearest; secondOpacity = firstOpacity; secondColor = firstColor;
+        nearest = d; firstOpacity = opacity; firstColor = s.rgb;
       } else if (d < second) {
-        second = d; secondOpacity = s.y;
+        second = d; secondOpacity = opacity; secondColor = s.rgb;
       }
     }
     // Both contours must be close for the blend to add material.
@@ -57,24 +67,40 @@ function createRenderer(canvas, limit) {
     float proximity = max(reach - (second - nearest), 0.0);
     float fused = nearest - proximity * proximity / max(4.0 * reach, .001);
     float junction = strength * (1.0 - smoothstep(.4, 1.5, fused));
-    color = vec4(mix(vec3(.064, .066, .061), vec3(.961, .96, .93), max(ink, junction)), 1.0);
+    float contribution = proximity / max(reach, .001) * secondOpacity / max(firstOpacity + secondOpacity, .001);
+    vec3 junctionColor = mix(firstColor, secondColor, contribution);
+    float alpha = max(ink, junction);
+    vec3 foreground = mix(inkColor, junctionColor, junction / max(alpha, .001));
+    color = background.a > .5
+      ? vec4(mix(background.rgb, foreground, alpha), 1.0)
+      : vec4(foreground, alpha);
   }`);
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
-  gl.viewport(0, 0, width, height);
+  const size = gl.getUniformLocation(program, 'size');
+  const origin = gl.getUniformLocation(program, 'origin');
+  const background = gl.getUniformLocation(program, 'background');
   const count = gl.getUniformLocation(program, 'count');
   const geometry = gl.getUniformLocation(program, 'geometry[0]');
   const style = gl.getUniformLocation(program, 'style[0]');
   const coords = new Float32Array(limit * 4);
   const styles = new Float32Array(limit * 4);
-  return all => {
+  const rgb = hex => {
+    const color = Number.parseInt(hex.slice(1), 16);
+    return [(color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255];
+  };
+  return (all, view) => {
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform2f(size, canvas.width, canvas.height);
+    gl.uniform2f(origin, view.x, view.y);
+    gl.uniform4f(background, ...rgb(view.background), Number(!view.transparent));
     const visible = all.filter(shape => shape.opacity > 0 &&
       (shape.type === 'circle' ? shape.r > .25 : Math.hypot(shape.x2-shape.x, shape.y2-shape.y) > .25));
     visible.forEach((shape, i) => {
       const offset = 4 * i;
       coords.set([shape.x, shape.y, shape.type === 'circle' ? shape.r : shape.x2, shape.y2 ?? 0], offset);
-      styles.set([Number(shape.type === 'line'), shape.opacity, 0, 0], offset);
+      styles.set([...rgb(shape.color ?? view.stroke), shape.type === 'line' ? -shape.opacity : shape.opacity], offset);
     });
     gl.uniform1i(count, visible.length);
     gl.uniform4fv(geometry, coords);

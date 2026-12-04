@@ -42,7 +42,7 @@ function sample(track, t) {
   if (!b || b.ease === 'hold') return {...a, type:track.type};
   let mix = (t - a.t) / (b.t - a.t);
   if (b.ease === 'smooth') mix = mix * mix * (3 - 2 * mix);
-  const result = {type:track.type};
+  const result = {type:track.type, color:a.color};
   for (const key of track.fields) result[key] = a[key] + (b[key] - a[key]) * mix;
   return result;
 }
@@ -57,7 +57,7 @@ function validateChoreography(data, limit) {
     ids.add(id);
     if (!Array.isArray(keys) || !keys.length || keys.length > 2000) throw new Error(id + ' needs 1 to 2000 keyframes.');
     const fields = type === 'circle' ? ['x','y','r','opacity'] : ['x','y','x2','y2','opacity'];
-    let previous = {t:-1, opacity:1};
+    let previous = {t:-1, opacity:1, color:null};
     const frames = keys.map(key => {
       if (!key || typeof key !== 'object') throw new Error(id + ' has an invalid keyframe.');
       const frame = {...previous, ...key, t:key.t, ease:key.ease ?? 'linear'};
@@ -66,6 +66,8 @@ function validateChoreography(data, limit) {
       if (!fields.every(field => Number.isFinite(frame[field]) && Math.abs(frame[field]) <= 100000)
         || frame.opacity < 0 || frame.opacity > 1 || (type === 'circle' && frame.r < 0))
         throw new Error(id + ' has invalid geometry or opacity.');
+      if (frame.color !== null && (typeof frame.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(frame.color)))
+        throw new Error(id + ' needs a six-digit hex color or null.');
       if (!['linear','smooth','hold'].includes(frame.ease)) throw new Error(id + ' has an unknown easing.');
       previous = frame;
       return frame;
