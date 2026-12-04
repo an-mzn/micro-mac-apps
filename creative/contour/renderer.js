@@ -22,6 +22,7 @@ function createRenderer(canvas, limit) {
   uniform int count;
   uniform vec4 geometry[${limit}];
   uniform vec4 style[${limit}];
+  uniform vec4 openings[${limit}];
   uniform vec2 size;
   uniform vec2 origin;
   uniform vec4 background;
@@ -55,6 +56,15 @@ function createRenderer(canvas, limit) {
         float signedDistance = length(delta) - g.z;
         d = abs(signedDistance);
         fillCoverage = g.w * (1.0 - smoothstep(-feather, feather, signedDistance));
+        if (fillCoverage > 0.0) {
+          vec4 lobes = openings[i];
+          vec2 radii = (delta.y < 0.0 ? lobes.xy : lobes.zw) * .5;
+          if (min(radii.x, radii.y) > 0.0) {
+            vec2 local = delta - vec2(0.0, sign(delta.y) * (radii.y + 1.5));
+            float aperture = (length(local / radii) - 1.0) * min(radii.x, radii.y);
+            fillCoverage *= smoothstep(-feather, feather, aperture);
+          }
+        }
       } else {
         vec2 axis = g.zw - g.xy;
         d = length(delta - axis * clamp(dot(delta, axis) / max(dot(axis, axis), .001), 0.0, 1.0));
@@ -103,6 +113,8 @@ function createRenderer(canvas, limit) {
   const count = gl.getUniformLocation(program, 'count');
   const geometry = gl.getUniformLocation(program, 'geometry[0]');
   const style = gl.getUniformLocation(program, 'style[0]');
+  const openings = gl.getUniformLocation(program, 'openings[0]');
+  const holeDimensions = new Float32Array(limit * 4);
   const coords = new Float32Array(limit * 4);
   const styles = new Float32Array(limit * 4);
   const rgb = hex => {
@@ -123,11 +135,16 @@ function createRenderer(canvas, limit) {
     visible.forEach((shape, i) => {
       const offset = 4 * i;
       coords.set([shape.x, shape.y, shape.type === 'circle' ? shape.r : shape.x2, shape.type === 'circle' ? shape.fill ?? 0 : shape.y2], offset);
+      holeDimensions.set([
+        shape.upperHoleWidth ?? 0, shape.upperHoleHeight ?? 0,
+        shape.lowerHoleWidth ?? 0, shape.lowerHoleHeight ?? 0
+      ], offset);
       styles.set([...rgb(shape.color ?? view.stroke), shape.type === 'line' ? -shape.opacity : shape.opacity], offset);
     });
     gl.uniform1i(count, visible.length);
     gl.uniform4fv(geometry, coords);
     gl.uniform4fv(style, styles);
+    gl.uniform4fv(openings, holeDimensions);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 }
