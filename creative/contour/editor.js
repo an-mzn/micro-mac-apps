@@ -47,9 +47,9 @@ function currentPalette() {
     ...view,
     background:view.background === '#050505' ? '#111111' : view.background,
     stroke:view.stroke === '#f5f5ed' ? '#ffffff' : view.stroke,
-    thickness:view.thickness === 1.7 ? 2.1 : view.thickness,
+    thickness:view.thickness === 1.7 ? 2.7 : view.thickness,
     feather:.85,
-    magnetism:view.magnetism === 50 ? 42 : view.magnetism
+    magnetism:view.magnetism === 50 ? 35 : view.magnetism
   };
 }
 

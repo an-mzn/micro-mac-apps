@@ -1,102 +1,114 @@
 'use strict';
 
-const example = `// Eight circles peel off one bead, spread clockwise, then gather anticlockwise.
+const example = `// Contour's ring study, mapped from a 30 fps reference.
 duration(8.1);
+const fps = 30;
 const center = {x:360, y:450};
-const ringRadius = 214;
-const count = 8;
-const pitch = 2 * Math.PI / count;
-const launch = 1.56;
-const settleEnd = 4;
-const gatherStart = 5.74;
-const packedAt = 6.65;
-const seedRadius = 41;
-const satelliteRadius = 63;
-
-circle("ring", [
-  {t:0, ...center, r:72},
-  {t:.56, r:ringRadius, ease:"smooth"},
-  {t:7.04, r:ringRadius},
-  {t:8.1, r:72, ease:"smooth"}
-]);
-
-const mix = (a,b,t) => a+(b-a)*t;
-const unit = t => Math.max(0, Math.min(1,t));
-const smooth = t => { const u=unit(t); return u*u*(3-2*u); };
-const onRim = angle => ({x:center.x+Math.sin(angle)*ringRadius, y:center.y-Math.cos(angle)*ringRadius});
-
-// Unwrapped leading angles fitted to the visible beats and the slower outbound tempo.
-const outward = [
-  [launch,0], [1.75,14], [1.98,62], [2.22,139], [2.47,228],
-  [2.72,294], [2.90,339], [3.20,352], [3.55,358], [settleEnd,360]
-];
-const inward = [
-  [gatherStart,360], [5.80,347], [5.90,285], [6.00,198],
-  [6.10,104], [6.20,57], [6.30,35], [6.42,13], [6.53,3], [packedAt,0]
+const ringRadii = [
+  70, 71.0, 74.0, 80.0, 89.0, 101.5, 116.5, 131.5, 145.5, 158.0, 168.5, 177.5, 185.0, 191.0, 196.5, 201.0,
+  204.5, 207.0, 209.0, 211.0, 212.0, 212.5, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214,
+  214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214,
+  214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214,
+  214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214,
+  214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214,
+  214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214,
+  214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214,
+  214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214,
+  214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214,
+  214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214,
+  214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214,
+  214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214, 214,
+  214, 214, 214, 214, 214, 214, 214, 214, 213.5, 213.5, 213.0, 211.5, 208.0, 202.0, 193.5, 182.0,
+  169.0, 155.5, 142.5, 130.5, 120.0, 111.0, 103.5, 97.0, 91.5, 87.0, 83.0, 79.5, 77.0, 75.0, 73.5, 72.0,
+  71.0, 70.5, 70,
 ];
 
-function angularCurve(keys) {
-  const slopes = keys.slice(1).map(([t,a],i) => (a-keys[i][1])/(t-keys[i][0]));
-  const tangents = [0, ...slopes.slice(1).map((s,i) => 2*s*slopes[i]/(s+slopes[i])), 0];
-  return time => {
-    for (let i=1; i<keys.length; i++) {
-      const [end,b] = keys[i];
-      if (time > end) continue;
-      const [start,a] = keys[i-1];
-      const interval = end-start;
-      const u = unit((time-start)/interval);
-      const h = smooth(u);
-      return mix(a,b,h)+interval*(tangents[i-1]*u*(1-u)**2+tangents[i]*u*u*(u-1));
+// Each row is [first visible angle, angular spacing, satellite radius, visible count].
+// Angles and radii come from fitted outer arcs. The first fused frames are inferred.
+const spread = [
+  [0.5,0,43,1], [1,0,44,1], [2,0,44,1], [1,7.5,45,2], [0,9,46,3],
+  [0,10.5,47,3], [0.0,12.0,50.0,4], [0.2,15.1,51.0,5], [0.4,18.15,53.0,5], [0.9,21.07,54.0,6],
+  [1.0,24.0,56.0,6], [1.5,26.5,57.0,6], [2.04,28.82,58.0,7], [2.54,30.89,59.0,7], [3.04,32.82,59.0,7],
+  [3.7,34.48,60.0,7], [4.5,36.0,61.0,8], [5.37,37.32,61.0,8], [6.21,38.51,62.0,8], [7.0,39.59,62.0,8],
+  [8.21,40.46,62.0,8], [9.42,41.26,62.5,8], [10.5,42.0,63.0,8], [11.71,42.64,63.0,8], [12.87,43.18,63.0,8],
+  [14.08,43.62,63.0,8], [15.58,43.96,63.0,8], [16.71,44.3,63.0,8], [18.0,44.55,63.0,8], [19.33,44.73,63.0,8],
+  [20.46,44.89,63.5,8], [21.5,45.0,63.5,8], [23.0,45.0,63.5,8], [24.0,45.0,63.5,8], [25.12,45.02,63.5,8],
+  [26.12,45.02,63.0,8], [27.12,45.02,63.0,8], [28.04,45.02,63.0,8], [29.0,45.0,63.0,8], [29.62,45.07,63.0,8],
+  [30.58,45.05,63.0,8], [31.54,45.01,63.0,8], [32.21,45.03,63.0,8], [33.04,45.01,63.0,8], [33.58,45.05,63.0,8],
+  [34.5,45.0,63.0,8], [35.04,45.01,63.5,8], [35.62,45.02,63.0,8], [36.08,45.05,63.0,8], [36.71,45.03,63.0,8],
+  [37.21,45.03,63.0,8], [37.71,45.03,63.0,8], [38.21,45.03,63.0,8], [38.58,45.05,63.0,8], [39.12,45.02,63.0,8],
+  [39.54,45.01,63.0,8], [40.0,45.0,63.0,8], [40.12,45.07,63.0,8], [40.62,45.02,63.0,8], [41.0,45.0,63.0,8],
+  [41.21,45.03,63.0,8], [41.62,45.02,63.0,8], [42.0,45.0,63.0,8], [42.12,45.02,63.0,8], [42.5,45.0,63.0,8],
+  [42.62,45.02,63.0,8], [42.79,45.04,63.0,8], [43.12,45.0,63.0,8], [43.21,45.03,63.0,8], [43.5,45.0,63.0,8],
+  [43.62,45.02,63.0,8], [43.71,45.03,63.0,8], [44.0,45.0,63.0,8], [44.12,45.0,63.0,8], [44.12,45.02,63.0,8],
+  [44.12,45.07,63.0,8], [44.5,45.0,63.0,8], [44.54,45.01,63.0,8], [44.62,45.0,63.0,8], [44.62,45.02,63.0,8],
+  [44.71,45.03,63.0,8],
+];
+const gather = [
+  [45.0,45.0,63.0,8], [45.08,44.96,63.0,8], [44.62,44.77,63.0,8], [44.33,44.21,63.0,8], [43.71,43.37,62.0,8],
+  [42.71,42.14,61.0,8], [41.5,40.5,60.0,7], [40.0,38.36,59.0,7], [38.0,35.86,57.0,7], [36.0,33.0,55.0,6],
+  [33.2,30.05,53.0,5], [30.5,27.0,52.0,5], [28.1,23.85,51.0,4], [25.5,21.0,49.5,4], [23.0,18.5,48.0,4],
+  [20.42,16.25,47.0,3], [18.5,14.0,46.0,3], [16.08,12.25,45.0,3], [14.5,10.5,45.0,3], [13.0,0.0,44.0,1],
+  [11.83,0.0,44.0,1], [10.67,0.0,43.0,1], [9.5,0.0,43.0,1], [8.62,0.0,43.0,1], [7.75,0.0,42.0,1],
+  [6.88,0.0,43.0,1], [6.0,0.0,43.0,1], [5.16,0.0,43.0,1], [4.32,0.0,42.0,1], [3.48,0.0,42.0,1],
+  [2.64,0.0,42.0,1], [1.8,0.0,42.0,1], [1.37,0.0,41.0,1], [0.93,0.0,40.0,1], [0.5,0.0,37.0,1],
+];
+
+circle("ring", ringRadii.map((r,frame) => ({t:frame/fps, ...center, r})));
+
+function onRim(degrees, radius) {
+  const angle = degrees*Math.PI/180;
+  return {x:center.x+Math.sin(angle)*radius, y:center.y-Math.cos(angle)*radius};
+}
+
+function arrangement(frame) {
+  if (frame < 18) return [0,0,0,0,0];
+  if (frame < 45) {
+    const radius = frame < 25 ? Math.min(34, 18+(frame-18)*2.6)
+      : 36+6*Math.min(1,(frame-26)/13);
+    const fill = frame < 24 ? 1 : frame === 24 ? .85 : frame === 25 ? .1 : 0;
+    return [0,0,radius,1,fill];
+  }
+  if (frame < 45+spread.length) {
+    const [angle,gap,radius,count] = spread[frame-45];
+    const fill = frame===49 ? .9 : frame===50 ? .95 : 0;
+    return [angle,gap,radius,count,fill];
+  }
+  if (frame < 172) return [45,45,63,8,0];
+  if (frame < 172+gather.length) return [...gather[frame-172],0];
+  if (frame <= 212) return [0,0,[31,25,20,14,10,0][frame-207],1,1];
+  return [0,0,0,0,0];
+}
+
+for (let slot=0; slot<8; slot++) {
+  const keys = [];
+  for (let frame=0; frame<ringRadii.length; frame++) {
+    const [first,gap,r,count,fill] = arrangement(frame);
+    const visible = slot<count;
+    // The hidden arcs share the stack. On reveal, start the blend at the
+    // measured position so a new circle does not streak across the frame.
+    let angle = first+slot*gap;
+    if (!visible) {
+      const [nextFirst,nextGap,,nextCount] = arrangement(frame+1);
+      if (slot<nextCount) angle=nextFirst+slot*nextGap;
+      else if (keys.length && keys.at(-1).opacity) {
+        const previous=arrangement(frame-1);
+        angle=Math.max(first+Math.max(0,count-1)*gap, previous[0]+slot*previous[1]-12);
+      } else angle=0;
     }
-    return keys.at(-1)[1];
-  };
-}
-
-const outboundAngle = angularCurve(outward);
-const inboundAngle = angularCurve(inward);
-const shoulder = .24;
-
-function separate(distance) {
-  const u = unit(distance/shoulder);
-  if (distance <= 0) return 0;
-  if (distance >= shoulder) return distance-shoulder/2;
-  return shoulder*u*u*u*(1-u/2);
-}
-
-for (let slot=count; slot>=1; slot--) {
-  const top = slot===1;
-  const offset = pitch*(count-slot);
-  function pose(degrees, collecting) {
-    const fraction = unit(degrees/360);
-    const spacing = mix(collecting ? .52 : .64, 1, smooth(fraction));
-    const front = fraction*2*Math.PI;
-    const angle = separate(front+shoulder/2-offset*spacing);
-    // Keep the leader at the top until it has physically cleared the cluster.
-    const leadAngle = offset===0 && front<shoulder
-      ? front*smooth(front/shoulder) : angle;
-    const r = mix(seedRadius,satelliteRadius,smooth(fraction/(collecting ? .36 : .42)));
-    const fill = collecting && top ? smooth((.25-fraction)/.10)*(1-smooth((.085-fraction)/.085)) : 0;
-    return {...onRim(leadAngle), r, opacity:top ? 1 : smooth(leadAngle*ringRadius/seedRadius), fill};
+    let opacity = visible ? 1 : 0;
+    // The source still shows a broad fused collar after individual arcs become occluded.
+    if (slot===7 && frame>=187 && frame<=204) {
+      const offset = frame<=190 ? gap*1.6 : Math.max(0, 4.5-(frame-191)*.45);
+      angle = first+offset;
+      opacity = Math.max(0,Math.min(1,(frame-187)/2,(205-frame)/12));
+    }
+    keys.push({
+      t:frame/fps, ...onRim(angle,ringRadii[frame]), r,
+      opacity, fill:visible && frame<=50 ? fill : slot===0 ? fill : 0
+    });
   }
-  const keys = [
-    {t:.57, ...onRim(0), r:0, opacity:top ? 1 : 0, fill:1},
-    {t:.68, r:26, ease:"smooth"},
-    {t:.97, r:seedRadius, fill:0, ease:"smooth"},
-    {t:launch, ...pose(0,false)}
-  ];
-  for (let i=1; i<=300; i++) {
-    const t=mix(launch,settleEnd,i/300);
-    keys.push({t, ...pose(outboundAngle(t),false)});
-  }
-  keys.push({t:gatherStart});
-  for (let i=1; i<=300; i++) {
-    const t=mix(gatherStart,packedAt,i/300);
-    keys.push({t, ...pose(inboundAngle(t),true)});
-  }
-  keys.push({t:6.81, r:32, fill:0, ease:"smooth"});
-  keys.push({t:6.98, r:13, fill:1, ease:"smooth"});
-  keys.push({t:7.07, r:0, ease:"smooth"});
-  circle("satellite-" + slot,keys);
+  circle("satellite-" + (slot+1),keys);
 }
 `;
 
