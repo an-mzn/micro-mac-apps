@@ -22,6 +22,18 @@
 </section>
 <aside aria-label="Choreography">
 <div class="aside-head"><h2>Choreography</h2><button class="primary" id="run">Run script</button></div>
+<div class="script-library" aria-label="Script library" role="group">
+<div class="script-library-row">
+<select id="saved-scripts" aria-label="Saved scripts"></select>
+<button id="load-script" disabled>Load</button>
+</div>
+<div class="script-library-row">
+<button id="save-script">Save script</button>
+<button id="import-script">Import .js</button>
+<button id="export-script">Export .js</button>
+<input id="script-file" type="file" accept=".js,.mjs,.txt" hidden>
+</div>
+</div>
 <textarea id="script" aria-label="JavaScript choreography" spellcheck="false" autocapitalize="off"></textarea>
 <div class="help">
 <p id="status" role="status"></p>
@@ -37,7 +49,20 @@
 </aside>
 </main>
 <button id="menu" hidden>Delete</button>
+<dialog id="save-script-dialog" aria-labelledby="save-script-title">
+<form id="save-script-form">
+<h2 id="save-script-title">Save script to library</h2>
+<label for="script-name">Script name</label>
+<input id="script-name" type="text" maxlength="80" required autofocus>
+<p id="save-script-error" role="alert" hidden></p>
+<div class="dialog-actions">
+<button id="cancel-save-script" type="button">Cancel</button>
+<button class="primary" type="submit">Save</button>
+</div>
+</form>
+</dialog>
 <script defer src="renderer.js"></script>
 <script defer src="choreography.js"></script>
 <script defer src="editor.js"></script>
+<script defer src="script-library.js"></script>
 </html>

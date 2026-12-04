@@ -167,7 +167,7 @@ document.addEventListener('pointerdown', event => {
   if (event.target !== $('menu')) $('menu').hidden = true;
 });
 document.addEventListener('keydown', event => {
-  if (event.defaultPrevented || event.isComposing ||
+  if (event.defaultPrevented || event.isComposing || $('save-script-dialog').open ||
       event.target.closest('textarea,input,select,[contenteditable]')) return;
 
   const command = (event.metaKey || event.ctrlKey) && !event.altKey;
@@ -281,11 +281,11 @@ function togglePlayback() {
 $('play').onclick = togglePlayback;
 $('seek').oninput = () => { pause(); time = Number($('seek').value); render(); };
 
-function download(blob, extension) {
+function download(blob, extension, name = 'contour-' + new Date().toISOString().replace(/[:.]/g,'-')) {
   const link = document.createElement('a');
   const url = URL.createObjectURL(blob);
   link.href = url;
-  link.download = 'contour-' + new Date().toISOString().replace(/[:.]/g,'-') + '.' + extension;
+  link.download = name + '.' + extension;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }

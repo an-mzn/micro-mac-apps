@@ -9,7 +9,7 @@ Open `index.html` in a desktop browser with WebGL 2 enabled. There is no build o
 - **Run script** plays the included orbit choreography. Edit the JavaScript to create your own sequence. Use the timeline to scrub and **Back to drawing** to return to your manual composition.
 - **Save PNG** exports the current 720 × 900 frame. **Record video** captures the whole choreography from the beginning, or records live edits until you stop it. The browser chooses a supported MP4 or WebM format.
 
-The script editor's reference lists the keyframe fields and easing options. Scripts return timed primitives through `duration()`, `circle()`, and `line()`. Times are in seconds and geometry uses canvas pixels. Keep a copy of your script before closing or reloading the page.
+The script editor's reference lists the keyframe fields and easing options. Scripts return timed primitives through `duration()`, `circle()`, and `line()`. Times are in seconds and geometry uses canvas pixels. Use **Save script** to name the current code and **Load** to reopen a saved script. The library is stored in the current browser profile for the page location. **Import .js** opens a script in the editor without running it. **Export .js** downloads the current code so you can move it to another browser or keep a backup.
 
 ## Keyboard shortcuts
 
@@ -23,4 +23,4 @@ The script editor's reference lists the keyframe fields and easing options. Scri
 
 Creating, moving, and deleting a shape each count as one edit. The editor keeps the last 100 edits for the current session. The script editor uses the browser's text-editing shortcuts.
 
-`index.html` contains the interface, `styles.css` styles it, `renderer.js` draws the liquid contours, `choreography.js` validates and samples keyframes, and `editor.js` handles editing, playback, and export.
+`index.html` contains the interface, `styles.css` styles it, `renderer.js` draws the liquid contours, `choreography.js` validates and samples keyframes, `editor.js` handles drawing, playback, and image/video export, and `script-library.js` handles saved scripts and script files.
