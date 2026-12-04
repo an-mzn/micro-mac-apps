@@ -5,11 +5,34 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src blob:; img-src blob: data:">
 <title>Contour — Liquid drawing studio</title>
 <link rel="stylesheet" href="styles.css">
-<header><h1>Contour</h1><div class="toolbar-actions"><button id="snapshot">Save PNG</button> <button id="snapshot-transparent">Transparent PNG</button> <button id="record">Record video</button></div></header>
+<header>
+<h1>Contour</h1>
+<div class="toolbar-actions">
+<button id="stop-recording" class="icon-button" aria-label="Stop recording" title="Stop recording" hidden>
+<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg>
+</button>
+<button id="export" class="icon-button" popovertarget="export-options" aria-label="Export" title="Export">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-4 4 4-4 4 4M5 14v6h14v-6"/></svg>
+</button>
+<div id="export-options" popover aria-label="Export options" role="group">
+<button id="snapshot">Save PNG</button>
+<button id="snapshot-transparent">Transparent PNG</button>
+<button id="record">Record video</button>
+</div>
+</div>
+</header>
 <main>
 <section class="studio" aria-label="Drawing studio">
 <div class="toolbar">
-<button id="draw" aria-pressed="true">Circle</button><button id="line" aria-pressed="false">Line</button><button id="delete" disabled>Delete</button>
+<button id="draw" class="icon-button" aria-label="Circle" title="Circle (C)" aria-keyshortcuts="C" aria-pressed="true">
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>
+</button>
+<button id="line" class="icon-button" aria-label="Line" title="Line (L)" aria-keyshortcuts="L" aria-pressed="false">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5"/></svg>
+</button>
+<button id="delete" class="icon-button" aria-label="Delete" title="Delete (Backspace)" aria-keyshortcuts="Backspace Delete" disabled>
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6"/></svg>
+</button>
 <button id="undo" disabled title="Undo (⌘Z / Ctrl+Z)" aria-keyshortcuts="Meta+Z Control+Z">Undo</button>
 <button id="redo" disabled title="Redo (⇧⌘Z / Ctrl+Y)" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y">Redo</button>
 <span class="resolution" id="resolution">720 × 900</span>
@@ -55,8 +78,8 @@
 <textarea id="script" aria-label="JavaScript choreography" spellcheck="false" autocapitalize="off"></textarea>
 <div class="help">
 <p id="status" role="status"></p>
-<p>Drag from the centre to draw a circle. Click and release a shape to select it. Drag a selected shape to move it. Hold Shift to draw over a selected shape.</p>
-<p>⌘Z to undo, ⇧⌘Z to redo, Space to play or pause, and Esc to clear selection.</p>
+<p>Drag from the centre to draw a circle. Click a shape to select it, then drag to move. Hold Shift to constrain the drag horizontally or vertically. Hold Option (Alt) and drag to duplicate.</p>
+<p>C for circle, L for line, Backspace to delete. ⌘C and ⌘V copy and paste. ⌘Z to undo, Space to play or pause, and Esc to clear selection.</p>
 <details><summary>Script reference</summary>
 <p><code>duration(seconds)</code> sets the timeline length. Coordinates use a centered 720 × 900 reference, with y increasing downward. Changing the canvas size crops or extends around the centre at (360, 450).</p>
 <p><code>circle(id, keyframes)</code> uses <code>{t,x,y,r,opacity,ease}</code>. <code>line(id, keyframes)</code> uses <code>{t,x,y,x2,y2,opacity,ease}</code>. Define geometry in the first keyframe. Later frames inherit omitted values.</p>

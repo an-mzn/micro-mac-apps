@@ -16,6 +16,7 @@ let time = 0;
 let mode = 'drawing';
 let tool = 'circle';
 let selected = null;
+let copiedShape = null;
 let gesture = null;
 let playback = null;
 let recorder = null;
@@ -112,29 +113,53 @@ canvas.addEventListener('pointerdown', event => {
   $('menu').hidden = true;
   const start = point(event);
   const before = snapshotDrawing();
-  const target = event.shiftKey ? null : hit(start) ?? null;
+  const target = hit(start) ?? null;
   const original = target && target === selected ? {...target} : null;
   gesture = {start, before, target, original, clientX:event.clientX, clientY:event.clientY};
   canvas.setPointerCapture(event.pointerId);
   render();
 });
+function translateShape(shape, dx, dy) {
+  const translated = {...shape, x:shape.x + dx, y:shape.y + dy};
+  if (shape.type === 'line') {
+    translated.x2 = shape.x2 + dx;
+    translated.y2 = shape.y2 + dy;
+  }
+  return translated;
+}
+
+function canAddShape() {
+  if (shapes.length < limit) return true;
+  status('The drawing holds up to ' + limit + ' shapes.');
+  return false;
+}
+
 function updateGesture(event) {
   const distance = Math.hypot(event.clientX-gesture.clientX,event.clientY-gesture.clientY);
   if (!gesture.dragged && distance < 3) return;
   gesture.dragged = true;
-  const p = point(event), start = gesture.start;
-  if (gesture.original) {
-    const a = gesture.original, dx = p.x-start.x, dy = p.y-start.y;
-    Object.assign(selected, {x:a.x+dx, y:a.y+dy});
-    if (a.type === 'line') Object.assign(selected,{x2:a.x2+dx,y2:a.y2+dy});
-  } else if (distance < 3) {
-    gesture.draft = null;
-  } else if (shapes.length < limit) {
-    gesture.draft = {type:tool, ...start, opacity:1};
-    Object.assign(gesture.draft, tool === 'circle'
-      ? {r:Math.hypot(p.x-start.x,p.y-start.y)}
-      : {x2:p.x,y2:p.y});
-  } else status('The drawing holds up to ' + limit + ' shapes.');
+  gesture.draft = null;
+  const {start, original} = gesture;
+  const p = point(event);
+  let dx = p.x - start.x;
+  let dy = p.y - start.y;
+  if (event.shiftKey && (original || tool === 'line')) {
+    if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
+    else dx = 0;
+  }
+
+  if (original) {
+    if (event.altKey) {
+      Object.assign(selected, original);
+      if (distance >= 3 && canAddShape()) gesture.draft = translateShape(original, dx, dy);
+    } else {
+      Object.assign(selected, translateShape(original, dx, dy));
+    }
+  } else if (distance >= 3 && canAddShape()) {
+    gesture.draft = tool === 'circle'
+      ? {type:tool, ...start, opacity:1, r:Math.hypot(dx,dy)}
+      : {type:tool, ...start, opacity:1, x2:start.x+dx, y2:start.y+dy};
+  }
 }
 
 canvas.addEventListener('pointermove', event => {
@@ -151,7 +176,7 @@ canvas.addEventListener('pointerup', event => {
   }
   if (gesture.draft) {
     shapes.push(gesture.draft);
-    selected = null;
+    selected = gesture.original ? gesture.draft : null;
   } else if (!gesture.dragged) {
     selected = gesture.target;
   }
@@ -194,6 +219,8 @@ document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.isComposing || $('save-script-dialog').open ||
       event.target.closest('textarea,input,select,[contenteditable]')) return;
 
+  if ($('export-options').matches(':popover-open')) return;
+
   const command = (event.metaKey || event.ctrlKey) && !event.altKey;
   const key = event.key.toLowerCase();
   if (command && mode === 'drawing' && (key === 'z' || (event.ctrlKey && key === 'y'))) {
@@ -202,6 +229,27 @@ document.addEventListener('keydown', event => {
     if (event.shiftKey || key === 'y') restoreEdit(redoStack, undoStack);
     else restoreEdit(undoStack, redoStack);
     return;
+  }
+
+  if (command && !event.shiftKey && mode === 'drawing' && !gesture) {
+    if (key === 'c' && selected && !window.getSelection()?.toString()) {
+      event.preventDefault();
+      copiedShape = {...selected};
+      status('Shape copied.');
+      return;
+    }
+    if (key === 'v' && copiedShape) {
+      event.preventDefault();
+      if (!event.repeat && canAddShape()) {
+        rememberEdit(snapshotDrawing());
+        selected = translateShape(copiedShape, 16, 16);
+        shapes.push(selected);
+        copiedShape = {...selected};
+        render();
+        canvas.focus();
+      }
+      return;
+    }
   }
 
   if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -218,6 +266,9 @@ document.addEventListener('keydown', event => {
   } else if (['Backspace','Delete'].includes(event.key) && selected && mode === 'drawing') {
     event.preventDefault();
     removeSelected();
+  } else if ((key === 'c' || key === 'l') && !event.shiftKey && !gesture) {
+    event.preventDefault();
+    if (!event.repeat) $(key === 'c' ? 'draw' : 'line').click();
   } else if (event.code === 'Space' && mode === 'script' && !recordingScript &&
       !event.target.closest('button,summary,a')) {
     event.preventDefault();
@@ -252,6 +303,7 @@ $('run').onclick = () => {
   runningScript = true;
   compileChoreography($('script').value, limit).then(result => {
     if (recorder) return;
+    if (gesture) cancelGesture();
     pause();
     ({tracks,seconds} = result);
     mode = 'script';
@@ -355,6 +407,7 @@ $('selected-color').onchange = () => {
 };
 
 function savePng(transparent) {
+  $('export-options').hidePopover();
   try {
     let source = canvas;
     if (transparent) {
@@ -387,12 +440,14 @@ function unlockRecording() {
   recorder = null;
   recordingScript = false;
   $('record').textContent = 'Record video';
+  $('stop-recording').hidden = true;
   $('play').disabled = $('seek').disabled = $('drawing').disabled = mode !== 'script';
   $('run').disabled = runningScript;
   $('draw').disabled = $('line').disabled = false;
   render();
 }
-$('record').onclick = () => {
+$('record').onclick = $('stop-recording').onclick = () => {
+  $('export-options').hidePopover();
   if (recorder) {
     if (recorder.state === 'recording') {
       if (recordingScript) pause();
@@ -430,6 +485,7 @@ $('record').onclick = () => {
     $('run').disabled = true;
     recorder.start();
     $('record').textContent = 'Stop recording';
+    $('stop-recording').hidden = false;
     status(recordingScript ? 'Recording choreography…' : 'Recording live drawing…');
     render();
     if (recordingScript) play();
@@ -446,5 +502,5 @@ try {
   render();
 } catch (error) {
   status(error.message);
-  for (const id of ['run','record','snapshot','snapshot-transparent','draw','line','aspect','background-color','stroke-color']) $(id).disabled = true;
+  for (const id of ['run','export','record','snapshot','snapshot-transparent','draw','line','aspect','background-color','stroke-color']) $(id).disabled = true;
 }

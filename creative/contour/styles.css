@@ -49,3 +49,10 @@ code{overflow-wrap:anywhere}
 .canvas-settings input[type=color]{width:30px;height:26px;padding:2px;border:1px solid var(--rule);border-radius:4px;background:var(--panel);cursor:pointer}
 .canvas-settings input:disabled{opacity:.45;cursor:default}
 .toolbar-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+.icon-button:not([hidden]){display:grid;place-items:center;width:38px;height:34px;padding:0}
+.icon-button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#stop-recording{color:#ff9d96}
+#export-options{inset:56px 22px auto auto;margin:0;padding:4px;background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:7px;box-shadow:0 6px 20px #0007}
+#export-options button{display:block;width:100%;text-align:left;border-color:transparent}
+#export-options button:hover{background:var(--bg);border-color:var(--rule)}
