@@ -5,11 +5,11 @@ Contour is an offline browser studio for drawing and animating liquid outlines. 
 Open `index.html` in a desktop browser with WebGL 2 enabled. There is no build or server step.
 
 - Drag from the centre to set a circle's radius, or switch to **Line** and drag between endpoints. Click and release a shape to select it, then drag it to move it. Dragging from an unselected shape draws a new one. Press Esc to clear selection before drawing over a selected shape.
-- Use **Select** (V) to drag any shape directly. Dragging empty space with Select leaves the drawing alone.
-- Press Backspace or Delete to remove the selected shape, or right-click it and choose **Delete**.
+- Use **Select** (V) to drag a shape or selection directly. Drag from empty space to select the shapes inside or crossing the box. Shift-click to add or remove individual shapes, or Shift-drag a box from empty space to add shapes to the selection.
+- Press Backspace or Delete to remove the selected shapes, or right-click it and choose **Delete**.
 - **Run script** plays the included choreography. Small circles spawn at the top, ease through the larger circle, and hold their final positions around its rim. Edit the JavaScript to create your own sequence. Use the timeline to scrub and **Back to drawing** to return to your manual composition.
 - Click either pixel dimension in the drawing toolbar and type a value from 64 to 2160. The canvas resizes as you type valid values. Resizing crops or extends the canvas around the same centre without scaling the artwork. The default is 720 × 900.
-- **Canvas** sets the background color. **Strokes** sets the default color for circles and lines. Select a shape to give it a separate color with **Selected**. In scripts, set `color` on a keyframe to a six-digit hex value, or use `null` to return to the default.
+- **Canvas** sets the background color. **Strokes** sets the default color for circles and lines. Select one or more shapes to give them a separate color with **Selected**. In scripts, set `color` on a keyframe to a six-digit hex value, or use `null` to return to the default.
 - **Thickness** sets the width of every stroke in pixels. **Fluid magnetism** controls how far nearby strokes reach to form liquid joins. At zero, the strokes have no liquid deformation. Both settings apply to drawings, scripts, and exports.
 - The **Export** icon opens the PNG and video actions. **Save PNG** includes the canvas background. **Transparent PNG** exports the shapes and their joins with an alpha channel. Both use the current canvas dimensions. **Record video** captures the whole choreography from the beginning, or records live edits until you stop it. The browser chooses a supported MP4 or WebM format.
 
@@ -22,10 +22,10 @@ The script editor's reference lists the keyframe fields and easing options. Scri
 | Undo drawing edit | ⌘Z or Ctrl+Z |
 | Redo drawing edit | ⇧⌘Z, Ctrl+Shift+Z, or Ctrl+Y |
 | Select, circle, or line tool | V, C, or L |
-| Copy or paste a shape in the current editor | ⌘C or ⌘V (Ctrl+C or Ctrl+V) |
+| Copy or paste selected shapes in the current editor | ⌘C or ⌘V (Ctrl+C or Ctrl+V) |
 | Constrain a move or a new line to one axis | Shift-drag |
-| Duplicate and move a selected shape | Option-drag (Alt-drag) |
-| Delete selected shape | Backspace or Delete |
+| Duplicate and move the selection | Option-drag (Alt-drag) |
+| Delete selected shapes | Backspace or Delete |
 | Clear selection, cancel a drag, or close the context menu | Esc |
 | Play or pause choreography with the canvas focused | Space |
 

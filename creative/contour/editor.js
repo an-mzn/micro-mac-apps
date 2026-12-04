@@ -20,8 +20,8 @@ let seconds = 0;
 let time = 0;
 let mode = 'drawing';
 let tool = 'circle';
-let selected = null;
-let copiedShape = null;
+let selection = new Set();
+let copiedShapes = [];
 let gesture = null;
 let playback = null;
 let recorder = null;
@@ -36,25 +36,30 @@ $('script').value = example;
 
 function visibleShapes() {
   if (mode === 'script') return tracks.map(track => sample(track, time)).filter(Boolean);
-  return gesture?.draft ? [...shapes, gesture.draft] : shapes;
+  return gesture?.drafts.length ? [...shapes, ...gesture.drafts] : shapes;
+}
+
+function overlayMark(tag, attributes, className) {
+  const mark = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  mark.setAttribute('class', className);
+  for (const [key, value] of Object.entries(attributes)) mark.setAttribute(key, value);
+  return mark;
 }
 
 function render() {
   renderStage?.(visibleShapes(), view);
-  canvas.classList.toggle('is-moving', !!gesture?.original && !!gesture.dragged);
+  canvas.classList.toggle('is-moving', !!gesture?.originals.length && !!gesture.dragged);
   const overlay = $('selection');
   overlay.replaceChildren();
-  if (mode === 'drawing' && selected && !gesture?.draft && !recorder) {
-    const mark = document.createElementNS('http://www.w3.org/2000/svg', selected.type);
-    const attrs = selected.type === 'circle'
-      ? {cx:selected.x, cy:selected.y, r:selected.r + Math.max(5, view.thickness / 2 + 2)}
-      : {x1:selected.x, y1:selected.y, x2:selected.x2, y2:selected.y2};
-    for (const [key, value] of Object.entries(attrs)) mark.setAttribute(key, value);
-    mark.setAttribute('fill','none');
-    mark.setAttribute('stroke','currentColor');
-    mark.setAttribute('stroke-width','2');
-    mark.setAttribute('stroke-dasharray','4 5');
-    overlay.append(mark);
+  if (mode === 'drawing' && !recorder && !gesture?.drafts.length) {
+    const offset = Math.max(5, view.thickness / 2 + 2);
+    for (const shape of selection) {
+      const geometry = shape.type === 'circle'
+        ? {cx:shape.x, cy:shape.y, r:shape.r + offset}
+        : {x1:shape.x, y1:shape.y, x2:shape.x2, y2:shape.y2};
+      overlay.append(overlayMark(shape.type, geometry, 'selection-outline'));
+    }
+    if (gesture?.box) overlay.append(overlayMark('rect', gesture.box, 'selection-box'));
   }
   $('seek').value = time;
   $('time').textContent = time.toFixed(2) + ' / ' + seconds.toFixed(2) + ' s';
@@ -62,14 +67,17 @@ function render() {
   $('undo').disabled = !canEdit || !undoStack.length;
   $('redo').disabled = !canEdit || !redoStack.length;
   const selectedColor = $('selected-color');
-  selectedColor.disabled = !canEdit || !selected;
-  const color = canEdit ? selected?.color ?? view.stroke : view.stroke;
+  selectedColor.disabled = !canEdit || !selection.size;
+  const color = canEdit ? selection.values().next().value?.color ?? view.stroke : view.stroke;
   if (selectedColor.value !== color) selectedColor.value = color;
   for (const input of dimensionInputs) input.disabled = !!recorder || !!gesture;
 }
 
 function snapshotDrawing() {
-  return {shapes:shapes.map(shape => ({...shape})), selection:shapes.indexOf(selected)};
+  return {
+    shapes:shapes.map(shape => ({...shape})),
+    selectedIndexes:shapes.flatMap((shape, index) => selection.has(shape) ? [index] : [])
+  };
 }
 
 function rememberEdit(before) {
@@ -83,7 +91,7 @@ function restoreEdit(from, to) {
   to.push(snapshotDrawing());
   const previous = from.pop();
   shapes = previous.shapes;
-  selected = shapes[previous.selection] ?? null;
+  selection = new Set(previous.selectedIndexes.map(index => shapes[index]));
   $('menu').hidden = true;
   render();
   canvas.focus();
@@ -111,16 +119,54 @@ function hit(p) {
     ?? front.find(shape => shape.type === 'circle' && Math.hypot(p.x-shape.x,p.y-shape.y) <= shape.r);
 }
 
+function touchesSelectionBox(shape, box) {
+  const padding = view.thickness / 2;
+  const left = box.x - padding, right = box.x + box.width + padding;
+  const top = box.y - padding, bottom = box.y + box.height + padding;
+
+  if (shape.type === 'circle') {
+    const nearX = Math.max(left - shape.x, 0, shape.x - right);
+    const nearY = Math.max(top - shape.y, 0, shape.y - bottom);
+    const farX = Math.max(Math.abs(shape.x - left), Math.abs(shape.x - right));
+    const farY = Math.max(Math.abs(shape.y - top), Math.abs(shape.y - bottom));
+    return Math.hypot(nearX, nearY) <= shape.r && Math.hypot(farX, farY) >= shape.r;
+  }
+
+  // Clip the line segment's parameter to the interval inside each axis of the box.
+  let entry = 0, exit = 1;
+  for (const [start, end, min, max] of [[shape.x, shape.x2, left, right], [shape.y, shape.y2, top, bottom]]) {
+    const delta = end - start;
+    if (!delta) {
+      if (start < min || start > max) return false;
+      continue;
+    }
+    const t1 = (min - start) / delta, t2 = (max - start) / delta;
+    entry = Math.max(entry, Math.min(t1, t2));
+    exit = Math.min(exit, Math.max(t1, t2));
+  }
+  return entry <= exit;
+}
+
 canvas.addEventListener('pointerdown', event => {
-  if (event.button !== 0 || !event.isPrimary || mode !== 'drawing') return;
+  if (event.button !== 0 || !event.isPrimary || mode !== 'drawing' || gesture) return;
   canvas.focus();
   $('menu').hidden = true;
   const start = point(event);
   const before = snapshotDrawing();
+  const priorSelection = selection;
   const target = hit(start) ?? null;
-  if (tool === 'select') selected = target;
-  const original = target && target === selected ? {...target} : null;
-  gesture = {start, before, target, original, clientX:event.clientX, clientY:event.clientY};
+  const selectTool = tool === 'select';
+  if (selectTool && target && !selection.has(target)) {
+    selection = new Set(event.shiftKey ? [...priorSelection, target] : [target]);
+  }
+  const originals = target && selection.has(target)
+    ? shapes.filter(shape => selection.has(shape)).map(shape => ({shape, original:{...shape}}))
+    : [];
+  gesture = {
+    start, before, priorSelection, target, originals, drafts:[],
+    marquee:selectTool && !target, pointerId:event.pointerId,
+    clientX:event.clientX, clientY:event.clientY
+  };
   canvas.setPointerCapture(event.pointerId);
   render();
 });
@@ -133,8 +179,8 @@ function translateShape(shape, dx, dy) {
   return translated;
 }
 
-function canAddShape() {
-  if (shapes.length < limit) return true;
+function canAddShapes(count) {
+  if (shapes.length + count <= limit) return true;
   status('The drawing holds up to ' + limit + ' shapes.');
   return false;
 }
@@ -143,66 +189,89 @@ function updateGesture(event) {
   const distance = Math.hypot(event.clientX-gesture.clientX,event.clientY-gesture.clientY);
   if (!gesture.dragged && distance < 3) return;
   gesture.dragged = true;
-  gesture.draft = null;
-  const {start, original} = gesture;
+  gesture.drafts = [];
+  const {start, originals} = gesture;
   const p = point(event);
   let dx = p.x - start.x;
   let dy = p.y - start.y;
-  if (event.shiftKey && (original || tool === 'line')) {
+
+  if (gesture.marquee) {
+    const box = {x:Math.min(p.x,start.x), y:Math.min(p.y,start.y), width:Math.abs(dx), height:Math.abs(dy)};
+    const matches = shapes.filter(shape => touchesSelectionBox(shape, box));
+    selection = new Set(event.shiftKey ? [...gesture.priorSelection, ...matches] : matches);
+    gesture.box = box;
+    return;
+  }
+
+  if (event.shiftKey && (originals.length || tool === 'line')) {
     if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
     else dx = 0;
   }
 
-  if (original) {
+  if (originals.length) {
     if (event.altKey) {
-      Object.assign(selected, original);
-      if (distance >= 3 && canAddShape()) gesture.draft = translateShape(original, dx, dy);
+      for (const {shape, original} of originals) Object.assign(shape, original);
+      if (distance >= 3 && canAddShapes(originals.length)) {
+        gesture.drafts = originals.map(({original}) => translateShape(original, dx, dy));
+      }
     } else {
-      Object.assign(selected, translateShape(original, dx, dy));
+      for (const {shape, original} of originals) Object.assign(shape, translateShape(original, dx, dy));
     }
-  } else if (tool !== 'select' && distance >= 3 && canAddShape()) {
-    gesture.draft = tool === 'circle'
+  } else if (distance >= 3 && canAddShapes(1)) {
+    const draft = tool === 'circle'
       ? {type:tool, ...start, opacity:1, r:Math.hypot(dx,dy)}
       : {type:tool, ...start, opacity:1, x2:start.x+dx, y2:start.y+dy};
+    gesture.drafts.push(draft);
   }
 }
 
 canvas.addEventListener('pointermove', event => {
-  if (!gesture || !canvas.hasPointerCapture(event.pointerId)) return;
+  if (gesture?.pointerId !== event.pointerId) return;
   updateGesture(event);
   render();
 });
 canvas.addEventListener('pointerup', event => {
-  if (!gesture || !canvas.hasPointerCapture(event.pointerId)) return;
+  if (gesture?.pointerId !== event.pointerId) return;
   updateGesture(event);
-  if (gesture.draft || (gesture.original &&
-      (selected.x !== gesture.original.x || selected.y !== gesture.original.y))) {
-    rememberEdit(gesture.before);
+  const {drafts, originals, before, dragged, target, priorSelection} = gesture;
+  if (drafts.length || originals.some(({shape, original}) => shape.x !== original.x || shape.y !== original.y)) {
+    rememberEdit(before);
   }
-  if (gesture.draft) {
-    shapes.push(gesture.draft);
-    selected = gesture.original ? gesture.draft : null;
-  } else if (!gesture.dragged) {
-    selected = gesture.target;
+  if (drafts.length) {
+    shapes.push(...drafts);
+    selection = new Set(originals.length ? drafts : []);
+  } else if (!dragged) {
+    if (tool === 'select' && event.shiftKey) {
+      selection = new Set(priorSelection);
+      if (target) {
+        if (selection.has(target)) selection.delete(target);
+        else selection.add(target);
+      }
+    } else {
+      selection = new Set(target ? [target] : []);
+    }
   }
   gesture = null;
   render();
 });
 function cancelGesture() {
   if (!gesture) return;
-  if (gesture.original && selected) Object.assign(selected, gesture.original);
-  selected = shapes[gesture.before.selection] ?? null;
+  for (const {shape, original} of gesture.originals) Object.assign(shape, original);
+  selection = gesture.priorSelection;
   gesture = null;
   render();
 }
-canvas.addEventListener('pointercancel', cancelGesture);
-canvas.addEventListener('lostpointercapture', () => { if (gesture) cancelGesture(); });
+for (const eventType of ['pointercancel','lostpointercapture']) {
+  canvas.addEventListener(eventType, event => {
+    if (gesture?.pointerId === event.pointerId) cancelGesture();
+  });
+}
 
 function removeSelected() {
-  if (!selected || gesture || mode !== 'drawing') return;
+  if (!selection.size || gesture || mode !== 'drawing') return;
   rememberEdit(snapshotDrawing());
-  shapes.splice(shapes.indexOf(selected),1);
-  selected = null;
+  shapes = shapes.filter(shape => !selection.has(shape));
+  selection.clear();
   $('menu').hidden = true;
   render();
   canvas.focus();
@@ -210,9 +279,10 @@ function removeSelected() {
 canvas.addEventListener('contextmenu', event => {
   if (mode !== 'drawing' || gesture) return;
   event.preventDefault();
-  selected = hit(point(event)) ?? selected;
+  const target = hit(point(event));
+  if (target && !selection.has(target)) selection = new Set([target]);
   render();
-  if (!selected) return;
+  if (!selection.size) return;
   const menu = $('menu');
   menu.hidden = false;
   menu.style.left = Math.max(0, Math.min(event.clientX, innerWidth-menu.offsetWidth))+'px';
@@ -239,19 +309,20 @@ document.addEventListener('keydown', event => {
   }
 
   if (command && !event.shiftKey && mode === 'drawing' && !gesture) {
-    if (key === 'c' && selected && !window.getSelection()?.toString()) {
+    if (key === 'c' && selection.size && !window.getSelection()?.toString()) {
       event.preventDefault();
-      copiedShape = {...selected};
-      status('Shape copied.');
+      copiedShapes = shapes.filter(shape => selection.has(shape)).map(shape => ({...shape}));
+      status(copiedShapes.length === 1 ? 'Shape copied.' : copiedShapes.length + ' shapes copied.');
       return;
     }
-    if (key === 'v' && copiedShape) {
+    if (key === 'v' && copiedShapes.length) {
       event.preventDefault();
-      if (!event.repeat && canAddShape()) {
+      if (!event.repeat && canAddShapes(copiedShapes.length)) {
         rememberEdit(snapshotDrawing());
-        selected = translateShape(copiedShape, 16, 16);
-        shapes.push(selected);
-        copiedShape = {...selected};
+        const pasted = copiedShapes.map(shape => translateShape(shape, 16, 16));
+        shapes.push(...pasted);
+        selection = new Set(pasted);
+        copiedShapes = pasted.map(shape => ({...shape}));
         render();
         canvas.focus();
       }
@@ -266,11 +337,11 @@ document.addEventListener('keydown', event => {
       canvas.focus();
     } else if (gesture) {
       cancelGesture();
-    } else if (selected && mode === 'drawing') {
-      selected = null;
+    } else if (selection.size && mode === 'drawing') {
+      selection.clear();
       render();
     }
-  } else if (['Backspace','Delete'].includes(event.key) && selected && mode === 'drawing') {
+  } else if (['Backspace','Delete'].includes(event.key) && selection.size && mode === 'drawing') {
     event.preventDefault();
     removeSelected();
   } else if (Object.hasOwn(toolButtons, key) && !event.shiftKey && !gesture) {
@@ -427,11 +498,11 @@ for (const [id, field] of [['background-color','background'], ['stroke-color','s
   };
 }
 $('selected-color').onchange = () => {
-  if (mode !== 'drawing' || !selected || gesture) return;
+  if (mode !== 'drawing' || !selection.size || gesture) return;
   const color = $('selected-color').value;
-  if (color === selected.color) return;
+  if ([...selection].every(shape => shape.color === color)) return;
   rememberEdit(snapshotDrawing());
-  selected.color = color;
+  for (const shape of selection) shape.color = color;
   render();
   canvas.focus();
 };
