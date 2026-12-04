@@ -1,10 +1,10 @@
 'use strict';
 
-const example = `// The small circles emerge at twelve o'clock and travel through the ring.
+const example = `// The small circles emerge at twelve o'clock and travel clockwise along the rim.
 duration(8.1);
 const center = {x:360, y:450};
 const ringRadius = 214;
-const top = {x:center.x, y:center.y-ringRadius};
+const fullTurn = 2 * Math.PI;
 
 circle("ring", [
   {t:0, ...center, r:0},
@@ -15,47 +15,49 @@ circle("ring", [
 
 const mix = (a, b, t) => a + (b-a)*t;
 const easyEase = t => t*t*(3-2*t);
+const onRim = angle => ({
+  x:center.x + Math.sin(angle)*ringRadius,
+  y:center.y - Math.cos(angle)*ringRadius
+});
 
-function travel(keys, start, duration, from, bend, to, startRadius, endRadius) {
-  // Sample a curve with zero velocity at both ends of the move.
-  const steps = 32;
+function travel(keys, start, duration, fromAngle, toAngle, startRadius, endRadius) {
+  // Sample an arc with zero velocity at both ends of the move.
+  const steps = 96;
   for (let step = 1; step <= steps; step++) {
     const progress = step / steps;
     const u = easyEase(progress);
     keys.push({
       t:start + duration * progress,
-      x:mix(mix(from.x,bend.x,u), mix(bend.x,to.x,u), u),
-      y:mix(mix(from.y,bend.y,u), mix(bend.y,to.y,u), u),
+      ...onRim(mix(fromAngle,toAngle,u)),
       r:mix(startRadius,endRadius,u)
     });
   }
 }
 
-for (let i = 0; i < 8; i++) {
-  const angle = i * Math.PI / 4 - Math.PI / 2;
-  const target = {
-    x:center.x + Math.cos(angle)*ringRadius,
-    y:center.y + Math.sin(angle)*ringRadius
-  };
-  const bend = {
-    x:mix((top.x + target.x)/2, center.x, .34),
-    y:mix((top.y + target.y)/2, center.y, .34)
-  };
-  const spawn = i === 0 ? .83 : 1.34 + (i-1)*.145;
-  const depart = spawn + (i === 0 ? .58 : .16);
-  const returnAt = 5.56 + (7-i)*.14;
-  const returnDuration = .64;
-
+// Send the circles with farther to travel first, leaving the last one at the top.
+for (let slot = 7; slot > 0; slot--) {
+  const angle = fullTurn * slot / 8;
+  const spawn = .85 + (7-slot)*.16;
+  const depart = spawn + (slot === 7 ? .32 : .18);
+  const returnAt = 5.35 + (slot-1)*.118;
+  const returnDuration = .52 + (8-slot)*.11;
   const keys = [
-    {t:spawn, ...top, r:0},
+    {t:spawn, ...onRim(0), r:0},
     {t:depart, r:48, ease:"smooth"}
   ];
-  travel(keys, depart, .7, top, bend, target, 48, 62);
+  travel(keys, depart, .56 + slot*.103, 0, angle, 48, 62);
   keys.push({t:returnAt});
-  travel(keys, returnAt, returnDuration, target, bend, top, 62, 34);
+  travel(keys, returnAt, returnDuration, angle, fullTurn, 62, 34);
   keys.push({t:returnAt + returnDuration + .24, r:0, ease:"smooth"});
-  circle("satellite-" + i, keys);
+  circle("satellite-" + slot, keys);
 }
+
+circle("satellite-0", [
+  {t:1.97, ...onRim(0), r:0},
+  {t:2.35, r:62, ease:"smooth"},
+  {t:7.12, r:62},
+  {t:7.47, r:0, ease:"smooth"}
+]);
 `;
 
 function sample(track, t) {

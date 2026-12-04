@@ -38,7 +38,7 @@ function createRenderer(canvas, limit) {
     vec3 inkColor = vec3(0.0);
     float ink = 0.0;
     float edge = thickness * .5;
-    float colorRadius = magnetism * .65;
+    float colorRadius = magnetism * .85;
     float colorRadiusSquared = max(colorRadius * colorRadius, .001);
     vec3 colorSum = vec3(0.0);
     float weightSum = 0.0;
@@ -60,9 +60,8 @@ function createRenderer(canvas, limit) {
         ink = coverage;
         inkColor = s.rgb;
       }
-      // A smooth falloff in squared distance gives each stroke one continuous color field.
-      float falloff = max(1.0 - d * d / colorRadiusSquared, 0.0);
-      float weight = opacity * falloff * falloff;
+      // The flat center of this falloff keeps the original outlines from printing through the join.
+      float weight = opacity * (1.0 - smoothstep(0.0, 1.0, d * d / colorRadiusSquared));
       colorSum += weight * s.rgb;
       weightSum += weight;
       if (d < nearest) {

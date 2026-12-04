@@ -66,6 +66,7 @@ function render() {
   const canEdit = mode === 'drawing' && !gesture;
   $('undo').disabled = !canEdit || !undoStack.length;
   $('redo').disabled = !canEdit || !redoStack.length;
+  $('clear-canvas').disabled = !canEdit || !shapes.length;
   const selectedColor = $('selected-color');
   selectedColor.disabled = !canEdit || !selection.size;
   const color = canEdit ? selection.values().next().value?.color ?? view.stroke : view.stroke;
@@ -99,6 +100,15 @@ function restoreEdit(from, to) {
 
 $('undo').onclick = () => restoreEdit(undoStack, redoStack);
 $('redo').onclick = () => restoreEdit(redoStack, undoStack);
+$('clear-canvas').onclick = () => {
+  if (mode !== 'drawing' || gesture || !shapes.length) return;
+  rememberEdit(snapshotDrawing());
+  shapes = [];
+  selection.clear();
+  $('menu').hidden = true;
+  render();
+  canvas.focus();
+};
 
 function point(event) {
   const box = canvas.getBoundingClientRect();
