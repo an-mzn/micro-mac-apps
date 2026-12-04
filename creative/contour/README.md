@@ -33,3 +33,12 @@ The script editor's reference lists the keyframe fields and easing options. Scri
 Creating, moving, and deleting a shape each count as one edit. The editor keeps the last 100 edits for the current session. The script editor uses the browser's text-editing shortcuts.
 
 `index.html` contains the interface, `styles.css` styles it, `renderer.js` draws the liquid contours, `choreography.js` validates and samples keyframes, `editor.js` handles drawing, playback, and image/video export, and `script-library.js` handles saved scripts and script files.
+
+
+## Reference demo and video export
+
+The untouched example uses the reference palette and softer outlines when the corresponding drawing controls are at their defaults. The artwork opens and closes on the same ring size. The small circles emerge from a filled bead, travel together along the rim, settle, and gather anticlockwise.
+
+Video exports use a fixed frame clock. The export menu offers 30 fps for reference comparison, 60 fps by default, and 120 fps where the browser supports encoding the selected dimensions. Scripted export renders from the timeline. Live recording captures drawing changes and replays them on the export clock when stopped. Video encoding requires WebCodecs. Contour tries H.264 MP4 first and VP9 WebM when H.264 is unavailable.
+
+Circle keyframes can use an optional `fill` value from 0 (outline) to 1 (filled disk).

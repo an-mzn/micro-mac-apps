@@ -1,98 +1,80 @@
 'use strict';
 
-const example = `// Eight small circles grow together at twelve o'clock, spread clockwise, and retrace their paths home.
+const example = `// Eight circles peel off one bead, spread clockwise, then gather anticlockwise.
 duration(8.1);
 const center = {x:360, y:450};
 const ringRadius = 214;
 const count = 8;
 const pitch = 2 * Math.PI / count;
-const firstDeparture = 1.56;
-const departureGap = .11;
-const spreadDuration = 1.34;
-const easeIn = .36;
-const easeOut = .42;
-const cruiseSpeed = 2*Math.PI / (spreadDuration-(easeIn+easeOut)/2);
-
-function motionFor(target) {
-  // Short routes use shorter ramps so every circle can reach the same peak speed.
-  const scale = Math.min(1, 1.8*target/(cruiseSpeed*(easeIn+easeOut)));
-  const accelerate = easeIn*scale;
-  const brake = easeOut*scale;
-  const duration = target/cruiseSpeed+(accelerate+brake)/2;
-  return {target, accelerate, brake, duration};
-}
-
-const motions = Array.from({length:count}, (_,i) => motionFor((count-i)*pitch));
-const departures = motions.map((_,i) => firstDeparture+i*departureGap);
-const arrivals = departures.map((departure,i) => departure+motions[i].duration);
-const arrival = Math.max(...arrivals);
-const gatherStart = 5.5;
-const packedAt = gatherStart + (arrival-firstDeparture);
-const seedRadius = 40;
-const satelliteRadius = 62;
+const launch = 1.56;
+const spreadEnd = 2.90;
+const settleEnd = 4.0;
+const gatherStart = 5.74;
+const gatherSettleEnd = 5.88;
+const packedAt = 6.65;
+const seedRadius = 41;
+const satelliteRadius = 63;
+const settleAngle = Math.PI / 10;
 
 circle("ring", [
-  {t:0, ...center, r:0},
-  {t:.54, r:ringRadius, ease:"smooth"},
-  {t:7.48, r:ringRadius},
-  {t:8.1, r:0, ease:"smooth"}
+  {t:0, ...center, r:72},
+  {t:.56, r:ringRadius, ease:"smooth"},
+  {t:7.04, r:ringRadius},
+  {t:8.1, r:72, ease:"smooth"}
 ]);
 
-const mix = (a, b, t) => a + (b-a)*t;
-const easyEase = t => t*t*(3-2*t);
-const onRim = angle => ({
-  x:center.x + Math.sin(angle)*ringRadius,
-  y:center.y - Math.cos(angle)*ringRadius
-});
+const mix = (a,b,t) => a+(b-a)*t;
+const unit = t => Math.max(0, Math.min(1,t));
+const smooth = t => { const u=unit(t); return u*u*(3-2*u); };
+const onRim = angle => ({x:center.x+Math.sin(angle)*ringRadius, y:center.y-Math.cos(angle)*ringRadius});
 
-// Integrate smoothstep velocity for a gradual launch and a softer, longer landing.
-function rampDistance(seconds, ramp) {
-  const u = seconds/ramp;
-  return cruiseSpeed*ramp*u*u*u*(1-u/2);
+// The moving part of the chain shares one angular displacement.
+const launchShoulder = .32;
+function separate(distance) {
+  if (distance <= 0) return 0;
+  if (distance >= launchShoulder) return distance-launchShoulder/2;
+  const u = distance/launchShoulder;
+  return launchShoulder*u*u*u*(1-u/2);
 }
 
-function angleTraveled(seconds, {target, accelerate, brake, duration}) {
-  if (seconds <= 0) return 0;
-  if (seconds >= duration) return target;
-  if (seconds < accelerate) return rampDistance(seconds,accelerate);
-  if (seconds > duration-brake) return target-rampDistance(duration-seconds,brake);
-  return cruiseSpeed*(seconds-accelerate/2);
-}
-
-// Include every departure on the shared clock so motion starts on its exact beat.
-const spreadTimes = [...new Set([
-  ...departures.slice(1),
-  ...arrivals,
-  ...Array.from({length:127}, (_,i) => mix(firstDeparture,arrival,(i+1)/128)),
-  arrival
-])].sort((a,b) => a-b);
-
-for (let slot = count; slot >= 1; slot--) {
-  // The first circle takes a full lap. The last travels one eighth of a turn.
-  const motion = motions[count-slot];
-  const depart = departures[count-slot];
-  const stackedOpacity = slot === 1 ? 1 : 0;
-  const departurePose = {t:firstDeparture, ...onRim(0), r:seedRadius, opacity:stackedOpacity};
-  const spread = [departurePose];
-
-  for (const t of spreadTimes) {
-    const angle = angleTraveled(t-depart,motion);
-    const growth = easyEase(Math.min(1,(t-firstDeparture)/.46));
-    // The last circle to leave supplies the visible outline for the initial stack.
-    const opacity = slot === 1 ? 1 : easyEase(Math.min(1, angle*ringRadius/seedRadius));
-    spread.push({t, ...onRim(angle), r:mix(seedRadius,satelliteRadius,growth), opacity});
+for (let slot=count; slot>=1; slot--) {
+  const top = slot===1;
+  const offset = pitch*(count-slot);
+  function pose(u) {
+    const total = pitch*count-settleAngle+launchShoulder/2;
+    const spacing = mix(.7, 1, smooth((u-.32)/.64));
+    const angle = separate(total*smooth(u)-offset*spacing);
+    const size = mix(seedRadius,satelliteRadius,smooth(u/.38));
+    return {...onRim(angle), r:size, opacity:top ? 1 : smooth(angle*ringRadius/seedRadius), fill:0};
   }
-
-  // Reverse the same poses and intervals so the circles pack up anticlockwise.
-  const gather = [...spread].reverse().map(frame => ({...frame, t:gatherStart+(arrival-frame.t)}));
-  circle("satellite-" + slot, [
-    {t:.64, ...onRim(0), r:0, opacity:stackedOpacity},
-    {t:.94, r:seedRadius, ease:"smooth"},
-    ...spread,
-    ...gather,
-    {t:packedAt+.26},
-    {t:packedAt+.56, r:0, ease:"smooth"}
-  ]);
+  const keys = [
+    {t:.57, ...onRim(0), r:0, opacity:top ? 1 : 0, fill:1},
+    {t:.68, r:26, ease:"smooth"},
+    {t:.97, r:seedRadius, fill:0, ease:"smooth"},
+    {t:launch, ...pose(0)}
+  ];
+  for (let i=1; i<=160; i++) {
+    const u=i/160;
+    keys.push({t:mix(launch,spreadEnd,u), ...pose(u)});
+  }
+  const target = pitch*slot;
+  for (let i=1; i<=64; i++) {
+    const u=i/64;
+    keys.push({t:mix(spreadEnd,settleEnd,u),...onRim(target-settleAngle*(1-smooth(u)))});
+  }
+  keys.push({t:gatherStart});
+  for (let i=1; i<=24; i++) {
+    const u=i/24;
+    keys.push({t:mix(gatherStart,gatherSettleEnd,u),...onRim(target-settleAngle*smooth(u))});
+  }
+  for (let i=1; i<=160; i++) {
+    const u=i/160;
+    keys.push({t:mix(gatherSettleEnd,packedAt,u), ...pose(1-u)});
+  }
+  keys.push({t:6.81, r:32, fill:0, ease:"smooth"});
+  keys.push({t:6.98, r:13, fill:1, ease:"smooth"});
+  keys.push({t:7.07, r:0, ease:"smooth"});
+  circle("satellite-" + slot,keys);
 }
 `;
 
@@ -123,15 +105,15 @@ function validateChoreography(data, limit) {
     if (typeof id !== 'string' || !id.trim() || ids.has(id)) throw new Error('Each shape needs a unique text ID.');
     ids.add(id);
     if (!Array.isArray(keys) || !keys.length || keys.length > 2000) throw new Error(id + ' needs 1 to 2000 keyframes.');
-    const fields = type === 'circle' ? ['x','y','r','opacity'] : ['x','y','x2','y2','opacity'];
-    let previous = {t:-1, opacity:1, color:null};
+    const fields = type === 'circle' ? ['x','y','r','opacity','fill'] : ['x','y','x2','y2','opacity'];
+    let previous = {t:-1, opacity:1, color:null, fill:0};
     const frames = keys.map(key => {
       if (!key || typeof key !== 'object') throw new Error(id + ' has an invalid keyframe.');
       const frame = {...previous, ...key, t:key.t, ease:key.ease ?? 'linear'};
       if (!Number.isFinite(frame.t) || frame.t <= previous.t || frame.t < 0 || frame.t > data.seconds)
         throw new Error(id + ' needs strictly increasing times within the duration.');
       if (!fields.every(field => Number.isFinite(frame[field]) && Math.abs(frame[field]) <= 100000)
-        || frame.opacity < 0 || frame.opacity > 1 || (type === 'circle' && frame.r < 0))
+        || frame.opacity < 0 || frame.opacity > 1 || (type === 'circle' && (frame.r < 0 || frame.fill < 0 || frame.fill > 1)))
         throw new Error(id + ' has invalid geometry or opacity.');
       if (frame.color !== null && (typeof frame.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(frame.color)))
         throw new Error(id + ' needs a six-digit hex color or null.');

@@ -17,6 +17,7 @@
 <div id="export-options" popover aria-label="Export options" role="group">
 <button id="snapshot">Save PNG</button>
 <button id="snapshot-transparent">Transparent PNG</button>
+<label class="video-rate">Video frame rate <select id="video-fps" aria-label="Video frame rate"><option value="30">30 fps</option><option value="60" selected>60 fps</option><option value="120">120 fps</option></select></label>
 <button id="record">Record video</button>
 </div>
 </div>
@@ -109,6 +110,8 @@
 </dialog>
 <script defer src="renderer.js"></script>
 <script defer src="choreography.js"></script>
+<script defer src="vendor/mediabunny.js"></script>
+<script defer src="video-export.js"></script>
 <script defer src="editor.js"></script>
 <script defer src="script-library.js"></script>
 </html>

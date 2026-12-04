@@ -26,6 +26,7 @@ function createRenderer(canvas, limit) {
   uniform vec2 origin;
   uniform vec4 background;
   uniform float thickness;
+  uniform float feather;
   uniform float magnetism;
   uniform bool inverted;
   out vec4 color;
@@ -49,14 +50,17 @@ function createRenderer(canvas, limit) {
       vec4 s = style[i];
       vec2 delta = p - g.xy;
       float d;
+      float fillCoverage = 0.0;
       if (s.a > 0.0) {
-        d = abs(length(delta) - g.z);
+        float signedDistance = length(delta) - g.z;
+        d = abs(signedDistance);
+        fillCoverage = g.w * (1.0 - smoothstep(-feather, feather, signedDistance));
       } else {
         vec2 axis = g.zw - g.xy;
         d = length(delta - axis * clamp(dot(delta, axis) / max(dot(axis, axis), .001), 0.0, 1.0));
       }
       float opacity = abs(s.a);
-      float coverage = opacity * (1.0 - smoothstep(edge - .5, edge + .5, d));
+      float coverage = opacity * max(fillCoverage, 1.0 - smoothstep(edge - feather, edge + feather, d));
       if (coverage > ink) {
         ink = coverage;
         inkColor = s.rgb;
@@ -77,7 +81,7 @@ function createRenderer(canvas, limit) {
     float reach = magnetism * strength;
     float proximity = max(reach - (second - nearest), 0.0);
     float fused = nearest - proximity * proximity / max(4.0 * reach, .001);
-    float junction = proximity > 0.0 ? strength * (1.0 - smoothstep(edge - .5, edge + .5, fused)) : 0.0;
+    float junction = proximity > 0.0 ? strength * (1.0 - smoothstep(edge - feather, edge + feather, fused)) : 0.0;
     float alpha = max(ink, junction);
     vec3 foreground = ink > 0.0 ? inkColor : firstColor;
     if (magnetism > 0.0 && weightSum > .0001) foreground = colorSum / weightSum;
@@ -93,6 +97,7 @@ function createRenderer(canvas, limit) {
   const origin = gl.getUniformLocation(program, 'origin');
   const background = gl.getUniformLocation(program, 'background');
   const thickness = gl.getUniformLocation(program, 'thickness');
+  const feather = gl.getUniformLocation(program, 'feather');
   const magnetism = gl.getUniformLocation(program, 'magnetism');
   const inverted = gl.getUniformLocation(program, 'inverted');
   const count = gl.getUniformLocation(program, 'count');
@@ -110,13 +115,14 @@ function createRenderer(canvas, limit) {
     gl.uniform2f(origin, view.x, view.y);
     gl.uniform4f(background, ...rgb(view.background), Number(!view.transparent));
     gl.uniform1f(thickness, view.thickness);
+    gl.uniform1f(feather, view.feather ?? .5);
     gl.uniform1f(magnetism, view.magnetism * .6);
     gl.uniform1i(inverted, Number(view.inverted));
     const visible = all.filter(shape => shape.opacity > 0 &&
       (shape.type === 'circle' ? shape.r > .25 : Math.hypot(shape.x2-shape.x, shape.y2-shape.y) > .25));
     visible.forEach((shape, i) => {
       const offset = 4 * i;
-      coords.set([shape.x, shape.y, shape.type === 'circle' ? shape.r : shape.x2, shape.y2 ?? 0], offset);
+      coords.set([shape.x, shape.y, shape.type === 'circle' ? shape.r : shape.x2, shape.type === 'circle' ? shape.fill ?? 0 : shape.y2], offset);
       styles.set([...rgb(shape.color ?? view.stroke), shape.type === 'line' ? -shape.opacity : shape.opacity], offset);
     });
     gl.uniform1i(count, visible.length);

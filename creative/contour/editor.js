@@ -26,11 +26,9 @@ let copiedShapes = [];
 let gesture = null;
 let playback = null;
 let recorder = null;
-const recordingFps = 90;
-const recordingInterval = 1000 / recordingFps;
-let liveCapture = null;
 let runningScript = false;
 let recordingScript = false;
+let referenceDemo = false;
 let renderStage;
 let renderExport;
 let exportCanvas;
@@ -41,6 +39,18 @@ function paletteColor(hex) {
   if (!view.inverted) return hex;
   const channels = Number.parseInt(hex.slice(1), 16) ^ 0xffffff;
   return '#' + channels.toString(16).padStart(6, '0');
+}
+
+function currentPalette() {
+  if (mode !== 'script' || !referenceDemo) return view;
+  return {
+    ...view,
+    background:view.background === '#050505' ? '#111111' : view.background,
+    stroke:view.stroke === '#f5f5ed' ? '#ffffff' : view.stroke,
+    thickness:view.thickness === 1.7 ? 2.1 : view.thickness,
+    feather:.85,
+    magnetism:view.magnetism === 50 ? 42 : view.magnetism
+  };
 }
 
 function visibleShapes() {
@@ -56,7 +66,15 @@ function overlayMark(tag, attributes, className) {
 }
 
 function render() {
-  renderStage?.(visibleShapes(), view);
+  const scene = visibleShapes();
+  const palette = currentPalette();
+  renderStage?.(scene, palette);
+  if (recorder?.events && recorder.state === 'recording') {
+    recorder.events.push({
+      t:recorder.events.length ? (performance.now()-recorder.origin)/1000 : 0,
+      scene:scene.map(shape => ({...shape})), palette:{...palette}
+    });
+  }
   canvas.classList.toggle('is-moving', !!gesture?.originals.length && !!gesture.dragged);
   const overlay = $('selection');
   overlay.replaceChildren();
@@ -70,8 +88,7 @@ function render() {
     }
     if (gesture?.box) overlay.append(overlayMark('rect', gesture.box, 'selection-box'));
   }
-  $('seek').value = time;
-  $('time').textContent = time.toFixed(2) + ' / ' + seconds.toFixed(2) + ' s';
+  updateTimeline();
   const canEdit = mode === 'drawing' && !gesture;
   $('undo').disabled = !canEdit || !undoStack.length;
   $('redo').disabled = !canEdit || !redoStack.length;
@@ -400,11 +417,13 @@ $('run').onclick = () => {
   $('run').disabled = true;
   status('Running script…');
   runningScript = true;
-  compileChoreography($('script').value, limit).then(result => {
+  const script = $('script').value;
+  compileChoreography(script, limit).then(result => {
     if (recorder) return;
     if (gesture) cancelGesture();
     pause();
     ({tracks,seconds} = result);
+    referenceDemo = script === example;
     mode = 'script';
     time = 0;
     $('seek').max = seconds;
@@ -419,6 +438,11 @@ $('run').onclick = () => {
   });
 };
 
+function updateTimeline() {
+  $('seek').value = time;
+  $('time').textContent = time.toFixed(2) + ' / ' + seconds.toFixed(2) + ' s';
+}
+
 function updatePlaybackButton(playing) {
   const button = $('play');
   const action = playing ? 'Pause' : 'Play';
@@ -428,10 +452,7 @@ function updatePlaybackButton(playing) {
 }
 
 function pause() {
-  if (playback !== null) {
-    if (recordingScript) clearTimeout(playback);
-    else cancelAnimationFrame(playback);
-  }
+  if (playback !== null) cancelAnimationFrame(playback);
   playback = null;
   updatePlaybackButton(false);
 }
@@ -440,20 +461,17 @@ function play() {
   if (time >= seconds) time = 0;
   const origin = performance.now() - time * 1000;
   updatePlaybackButton(true);
-  const schedule = () => recordingScript
-    ? setTimeout(() => tick(performance.now()), recordingInterval)
-    : requestAnimationFrame(tick);
   function tick(now) {
     const elapsed = Math.max(0, (now-origin)/1000);
     const loop = $('loop').checked && !recordingScript;
     time = loop ? elapsed % seconds : Math.min(seconds, elapsed);
-    render();
+    renderStage(visibleShapes(), currentPalette());
+    updateTimeline();
     if (!loop && elapsed >= seconds) {
       pause();
-      if (recordingScript && recorder?.state === 'recording') recorder.stop();
-    } else playback = schedule();
+    } else playback = requestAnimationFrame(tick);
   }
-  playback = schedule();
+  playback = requestAnimationFrame(tick);
 }
 function togglePlayback() {
   if (playback === null) play();
@@ -551,7 +569,7 @@ function savePng(transparent) {
       }
       exportCanvas.width = canvas.width;
       exportCanvas.height = canvas.height;
-      renderExport(visibleShapes(), {...view, transparent:true});
+      renderExport(visibleShapes(), {...currentPalette(), transparent:true});
       source = exportCanvas;
     }
     source.toBlob(blob => {
@@ -567,67 +585,81 @@ function savePng(transparent) {
 $('snapshot').onclick = () => savePng(false);
 $('snapshot-transparent').onclick = () => savePng(true);
 
-function unlockRecording() {
-  clearInterval(liveCapture);
-  liveCapture = null;
-  recorder = null;
-  recordingScript = false;
-  $('record').textContent = 'Record video';
-  $('stop-recording').hidden = true;
-  $('play').disabled = $('seek').disabled = $('drawing').disabled = mode !== 'script';
-  $('run').disabled = runningScript;
-  $('select').disabled = $('draw').disabled = $('line').disabled = false;
-  render();
+async function finishRecording(session, duration) {
+  session.state = 'encoding';
+  $('record').textContent = 'Cancel export';
+  $('stop-recording').ariaLabel = 'Cancel export';
+  $('stop-recording').title = 'Cancel export';
+  status('Preparing video export…');
+  const surface = document.createElement('canvas');
+  try {
+    surface.width = canvas.width;
+    surface.height = canvas.height;
+    const paintFrame = createRenderer(surface, limit);
+    let eventIndex = 0;
+    const {blob,extension} = await encodeContourVideo({
+      surface, fps:session.fps, duration, signal:session.controller.signal,
+      paint(t) {
+        if (!session.events) {
+          paintFrame(session.tracks.map(track => sample(track,t)).filter(Boolean), session.palette);
+          return;
+        }
+        while (eventIndex+1 < session.events.length && session.events[eventIndex+1].t <= t) eventIndex++;
+        const {scene,palette} = session.events[eventIndex];
+        paintFrame(scene,palette);
+      },
+      progress(frame,count) { status('Encoding video · ' + Math.floor(100*frame/count) + '%'); }
+    });
+    download(blob,extension);
+    status('Video exported.');
+  } catch (error) {
+    status(session.controller.signal.aborted ? 'Export cancelled.' : error.message);
+  } finally {
+    surface.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    recorder = null;
+    recordingScript = false;
+    $('record').textContent = 'Record video';
+    $('stop-recording').hidden = true;
+    $('stop-recording').ariaLabel = 'Stop recording';
+    $('stop-recording').title = 'Stop recording';
+    $('play').disabled = $('seek').disabled = $('drawing').disabled = mode !== 'script';
+    $('run').disabled = runningScript;
+    $('select').disabled = $('draw').disabled = $('line').disabled = false;
+    $('video-fps').disabled = false;
+    render();
+  }
 }
+
 $('record').onclick = $('stop-recording').onclick = () => {
   $('export-options').hidePopover();
   if (recorder) {
-    if (recorder.state === 'recording') {
-      if (recordingScript) pause();
-      recorder.stop();
-    }
+    if (recorder.state === 'encoding') recorder.controller.abort();
+    else finishRecording(recorder, (performance.now()-recorder.origin)/1000);
     return;
   }
-  let stream;
-  try {
-    if (!canvas.captureStream || typeof MediaRecorder === 'undefined') throw new Error('Video recording is unavailable in this browser.');
-    const mimeType = ['video/mp4;codecs=avc1.42002a','video/webm;codecs=vp9','video/webm;codecs=vp8','video/mp4','video/webm']
-      .find(type => MediaRecorder.isTypeSupported(type));
-    stream = canvas.captureStream(recordingFps);
-    recorder = new MediaRecorder(stream, mimeType ? {mimeType,videoBitsPerSecond:16000000} : {videoBitsPerSecond:16000000});
-    const chunks = [];
-    let failed = false;
-    recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-    recorder.onerror = () => { failed = true; status('Video recording failed.'); };
-    recorder.onstop = () => {
-      const type = recorder.mimeType || chunks[0]?.type || 'video/webm';
-      stream.getTracks().forEach(track => track.stop());
-      if (recordingScript) pause();
-      unlockRecording();
-      if (failed || !chunks.length) { status('The browser could not export this recording.'); return; }
-      download(new Blob(chunks,{type}), type.includes('mp4') ? 'mp4' : 'webm');
-      status('Video exported.');
-    };
-    if (mode === 'script') pause();
-    recordingScript = mode === 'script';
-    if (recordingScript) {
-      time = 0;
-      $('play').disabled = $('seek').disabled = $('drawing').disabled = true;
-      $('select').disabled = $('draw').disabled = $('line').disabled = true;
-    }
-    $('run').disabled = true;
-    recorder.start();
-    $('record').textContent = 'Stop recording';
-    $('stop-recording').hidden = false;
-    status(recordingScript ? 'Recording choreography…' : 'Recording live drawing…');
-    render();
-    if (recordingScript) play();
-    else liveCapture = setInterval(render, recordingInterval);
-  } catch (error) {
-    stream?.getTracks().forEach(track => track.stop());
-    unlockRecording();
-    status(error.message);
+  if (!window.VideoEncoder || typeof ContourVideo === 'undefined') {
+    status('Fixed-rate video export is unavailable in this browser.');
+    return;
   }
+  recordingScript = mode === 'script';
+  const session = {
+    state:'recording', fps:Number($('video-fps').value), controller:new AbortController(),
+    origin:performance.now(), events:recordingScript ? null : [],
+    tracks, palette:{...currentPalette()}
+  };
+  recorder = session;
+  $('run').disabled = $('video-fps').disabled = true;
+  $('stop-recording').hidden = false;
+  if (recordingScript) {
+    pause();
+    $('play').disabled = $('seek').disabled = $('drawing').disabled = true;
+    $('select').disabled = $('draw').disabled = $('line').disabled = true;
+    finishRecording(session,seconds);
+  } else {
+    $('record').textContent = 'Stop recording';
+    status('Recording live drawing…');
+  }
+  render();
 };
 
 try {

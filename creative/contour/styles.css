@@ -70,3 +70,6 @@ code{overflow-wrap:anywhere}
 .fluid-controls input{min-width:0;width:100%;margin:0;accent-color:var(--accent)}
 .fluid-controls output{font:12px ui-monospace,monospace;color:var(--muted);white-space:nowrap}
 @media(max-width:1000px){.fluid-controls{grid-template-columns:max-content minmax(55px,180px) 8ch}}
+
+.video-rate{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;font-size:12px}
+.video-rate select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--rule);border-radius:4px;padding:3px}
