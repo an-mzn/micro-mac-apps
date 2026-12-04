@@ -10,3 +10,17 @@ Open `index.html` in a desktop browser with WebGL 2 enabled. There is no build o
 - **Save PNG** exports the current 720 × 900 frame. **Record video** captures the whole choreography from the beginning, or records live edits until you stop it. The browser chooses a supported MP4 or WebM format.
 
 The script editor's reference lists the keyframe fields and easing options. Scripts return timed primitives through `duration()`, `circle()`, and `line()`. Times are in seconds and geometry uses canvas pixels. Keep a copy of your script before closing or reloading the page.
+
+## Keyboard shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| Undo drawing edit | ⌘Z or Ctrl+Z |
+| Redo drawing edit | ⇧⌘Z, Ctrl+Shift+Z, or Ctrl+Y |
+| Delete selected shape | Backspace or Delete |
+| Clear selection, cancel a drag, or close the context menu | Esc |
+| Play or pause choreography with the canvas focused | Space |
+
+Creating, moving, and deleting a shape each count as one edit. The editor keeps the last 100 edits for the current session. The script editor uses the browser's text-editing shortcuts.
+
+`index.html` contains the interface, `styles.css` styles it, `renderer.js` draws the liquid contours, `choreography.js` validates and samples keyframes, and `editor.js` handles editing, playback, and export.

@@ -1,0 +1,356 @@
+'use strict';
+
+const $ = id => document.getElementById(id);
+const canvas = $('canvas');
+const width = canvas.width;
+const height = canvas.height;
+const limit = 64;
+let shapes = [];
+const undoStack = [];
+const redoStack = [];
+const historyLimit = 100;
+let tracks = [];
+let seconds = 0;
+let time = 0;
+let mode = 'drawing';
+let tool = 'circle';
+let selected = null;
+let gesture = null;
+let playback = null;
+let recorder = null;
+let liveCapture = null;
+let runningScript = false;
+let recordingScript = false;
+let renderStage;
+const status = message => { $('status').textContent = message; };
+$('script').value = example;
+
+function render() {
+  if (mode === 'script') renderStage?.(tracks.map(track => sample(track, time)).filter(Boolean));
+  else renderStage?.(gesture?.draft ? [...shapes, gesture.draft] : shapes);
+  const overlay = $('selection');
+  overlay.replaceChildren();
+  if (mode === 'drawing' && selected && !gesture?.draft && !recorder) {
+    const mark = document.createElementNS('http://www.w3.org/2000/svg', selected.type);
+    const attrs = selected.type === 'circle'
+      ? {cx:selected.x, cy:selected.y, r:selected.r + 5}
+      : {x1:selected.x, y1:selected.y, x2:selected.x2, y2:selected.y2};
+    for (const [key, value] of Object.entries(attrs)) mark.setAttribute(key, value);
+    mark.setAttribute('fill','none');
+    mark.setAttribute('stroke','currentColor');
+    mark.setAttribute('stroke-width','2');
+    mark.setAttribute('stroke-dasharray','4 5');
+    overlay.append(mark);
+  }
+  $('seek').value = time;
+  $('time').textContent = time.toFixed(2) + ' / ' + seconds.toFixed(2) + ' s';
+  const canEdit = mode === 'drawing' && !gesture;
+  $('delete').disabled = !canEdit || !selected;
+  $('undo').disabled = !canEdit || !undoStack.length;
+  $('redo').disabled = !canEdit || !redoStack.length;
+}
+
+function snapshotDrawing() {
+  return {shapes:shapes.map(shape => ({...shape})), selection:shapes.indexOf(selected)};
+}
+
+function rememberEdit(before) {
+  undoStack.push(before);
+  if (undoStack.length > historyLimit) undoStack.shift();
+  redoStack.length = 0;
+}
+
+function restoreEdit(from, to) {
+  if (mode !== 'drawing' || gesture || !from.length) return;
+  to.push(snapshotDrawing());
+  const previous = from.pop();
+  shapes = previous.shapes;
+  selected = shapes[previous.selection] ?? null;
+  $('menu').hidden = true;
+  render();
+  canvas.focus();
+}
+
+$('undo').onclick = () => restoreEdit(undoStack, redoStack);
+$('redo').onclick = () => restoreEdit(redoStack, undoStack);
+
+function point(event) {
+  const box = canvas.getBoundingClientRect();
+  return {x:(event.clientX-box.left)*width/box.width, y:(event.clientY-box.top)*height/box.height};
+}
+
+function segmentDistance(shape, p) {
+  const dx = shape.x2-shape.x, dy = shape.y2-shape.y;
+  const along = Math.max(0, Math.min(1, ((p.x-shape.x)*dx+(p.y-shape.y)*dy) / (dx*dx+dy*dy || 1)));
+  return Math.hypot(p.x-shape.x-along*dx, p.y-shape.y-along*dy);
+}
+
+function hit(p) {
+  const tolerance = 7 * width / canvas.getBoundingClientRect().width;
+  const front = [...shapes].reverse();
+  return front.find(shape => (shape.type === 'line' ? segmentDistance(shape,p) :
+    Math.abs(Math.hypot(p.x-shape.x,p.y-shape.y)-shape.r)) <= tolerance)
+    ?? front.find(shape => shape.type === 'circle' && Math.hypot(p.x-shape.x,p.y-shape.y) <= shape.r);
+}
+
+canvas.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || !event.isPrimary || mode !== 'drawing') return;
+  canvas.focus();
+  $('menu').hidden = true;
+  const start = point(event);
+  const before = snapshotDrawing();
+  selected = event.shiftKey ? null : hit(start) ?? null;
+  gesture = {start, before, clientX:event.clientX, clientY:event.clientY, original:selected && {...selected}};
+  canvas.setPointerCapture(event.pointerId);
+  render();
+});
+canvas.addEventListener('pointermove', event => {
+  if (!gesture || !canvas.hasPointerCapture(event.pointerId)) return;
+  if (!gesture.dragged && Math.hypot(event.clientX-gesture.clientX,event.clientY-gesture.clientY) < 3) return;
+  gesture.dragged = true;
+  const p = point(event), start = gesture.start;
+  if (gesture.original) {
+    const a = gesture.original, dx = p.x-start.x, dy = p.y-start.y;
+    Object.assign(selected, {x:a.x+dx, y:a.y+dy});
+    if (a.type === 'line') Object.assign(selected,{x2:a.x2+dx,y2:a.y2+dy});
+  } else if (shapes.length < limit) {
+    gesture.draft = {type:tool, ...start, opacity:1};
+    Object.assign(gesture.draft, tool === 'circle'
+      ? {r:Math.hypot(p.x-start.x,p.y-start.y)}
+      : {x2:p.x,y2:p.y});
+  } else status('The drawing holds up to ' + limit + ' shapes.');
+  render();
+});
+canvas.addEventListener('pointerup', event => {
+  if (!gesture || !canvas.hasPointerCapture(event.pointerId)) return;
+  if (gesture.draft || (gesture.original &&
+      (selected.x !== gesture.original.x || selected.y !== gesture.original.y))) {
+    rememberEdit(gesture.before);
+  }
+  if (gesture.draft) {
+    selected = gesture.draft;
+    shapes.push(selected);
+  }
+  gesture = null;
+  render();
+});
+function cancelGesture() {
+  if (gesture?.original && selected) Object.assign(selected, gesture.original);
+  gesture = null;
+  render();
+}
+canvas.addEventListener('pointercancel', cancelGesture);
+canvas.addEventListener('lostpointercapture', () => { if (gesture) cancelGesture(); });
+
+function removeSelected() {
+  if (!selected || gesture || mode !== 'drawing') return;
+  rememberEdit(snapshotDrawing());
+  shapes.splice(shapes.indexOf(selected),1);
+  selected = null;
+  $('menu').hidden = true;
+  render();
+  canvas.focus();
+}
+canvas.addEventListener('contextmenu', event => {
+  if (mode !== 'drawing' || gesture) return;
+  event.preventDefault();
+  selected = hit(point(event)) ?? selected;
+  render();
+  if (!selected) return;
+  const menu = $('menu');
+  menu.hidden = false;
+  menu.style.left = Math.max(0, Math.min(event.clientX, innerWidth-menu.offsetWidth))+'px';
+  menu.style.top = Math.max(0, Math.min(event.clientY, innerHeight-menu.offsetHeight))+'px';
+  menu.focus();
+});
+document.addEventListener('pointerdown', event => {
+  if (event.target !== $('menu')) $('menu').hidden = true;
+});
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.isComposing ||
+      event.target.closest('textarea,input,select,[contenteditable]')) return;
+
+  const command = (event.metaKey || event.ctrlKey) && !event.altKey;
+  const key = event.key.toLowerCase();
+  if (command && mode === 'drawing' && (key === 'z' || (event.ctrlKey && key === 'y'))) {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (event.shiftKey || key === 'y') restoreEdit(redoStack, undoStack);
+    else restoreEdit(undoStack, redoStack);
+    return;
+  }
+
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key === 'Escape') {
+    if (!$('menu').hidden) {
+      $('menu').hidden = true;
+      canvas.focus();
+    } else if (gesture) {
+      cancelGesture();
+    } else if (selected && mode === 'drawing') {
+      selected = null;
+      render();
+    }
+  } else if (['Backspace','Delete'].includes(event.key) && selected && mode === 'drawing') {
+    event.preventDefault();
+    removeSelected();
+  } else if (event.code === 'Space' && mode === 'script' && !recordingScript &&
+      !event.target.closest('button,summary,a')) {
+    event.preventDefault();
+    if (!event.repeat) togglePlayback();
+  }
+});
+$('delete').onclick = $('menu').onclick = removeSelected;
+function drawingMode() {
+  if (recordingScript) return;
+  pause();
+  mode = 'drawing';
+  time = seconds = 0;
+  $('play').disabled = $('seek').disabled = $('drawing').disabled = true;
+  render();
+}
+$('drawing').onclick = drawingMode;
+for (const [id, type] of [['draw','circle'],['line','line']]) {
+  $(id).onclick = () => {
+    if (recordingScript) return;
+    tool = type;
+    $('draw').setAttribute('aria-pressed', String(type === 'circle'));
+    $('line').setAttribute('aria-pressed', String(type === 'line'));
+    drawingMode();
+    canvas.focus();
+  };
+}
+
+$('run').onclick = () => {
+  if (recorder || runningScript || !renderStage) return;
+  $('run').disabled = true;
+  status('Running script…');
+  runningScript = true;
+  compileChoreography($('script').value, limit).then(result => {
+    if (recorder) return;
+    pause();
+    ({tracks,seconds} = result);
+    mode = 'script';
+    time = 0;
+    $('seek').max = seconds;
+    $('seek').disabled = $('play').disabled = $('drawing').disabled = false;
+    render();
+    play();
+    if (document.activeElement === $('run')) canvas.focus();
+    status(result.tracks.length + ' shapes · ' + result.seconds + ' seconds');
+  }).catch(error => status(error.message)).finally(() => {
+    runningScript = false;
+    $('run').disabled = !!recorder;
+  });
+};
+
+function pause() {
+  if (playback !== null) cancelAnimationFrame(playback);
+  playback = null;
+  $('play').textContent = 'Play';
+}
+function play() {
+  pause();
+  if (time >= seconds) time = 0;
+  const origin = performance.now() - time * 1000;
+  $('play').textContent = 'Pause';
+  function tick(now) {
+    const elapsed = Math.max(0, (now-origin)/1000);
+    const loop = $('loop').checked && !recordingScript;
+    time = loop ? elapsed % seconds : Math.min(seconds, elapsed);
+    render();
+    if (!loop && elapsed >= seconds) {
+      pause();
+      if (recordingScript && recorder?.state === 'recording') recorder.stop();
+    } else playback = requestAnimationFrame(tick);
+  }
+  playback = requestAnimationFrame(tick);
+}
+function togglePlayback() {
+  if (playback === null) play();
+  else pause();
+}
+$('play').onclick = togglePlayback;
+$('seek').oninput = () => { pause(); time = Number($('seek').value); render(); };
+
+function download(blob, extension) {
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  link.href = url;
+  link.download = 'contour-' + new Date().toISOString().replace(/[:.]/g,'-') + '.' + extension;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+$('snapshot').onclick = () => {
+  canvas.toBlob(blob => {
+    if (blob) { download(blob,'png'); status('PNG exported.'); }
+    else status('The browser could not export this frame.');
+  },'image/png');
+};
+function unlockRecording() {
+  clearInterval(liveCapture);
+  liveCapture = null;
+  recorder = null;
+  recordingScript = false;
+  $('record').textContent = 'Record video';
+  $('play').disabled = $('seek').disabled = $('drawing').disabled = mode !== 'script';
+  $('run').disabled = runningScript;
+  $('draw').disabled = $('line').disabled = false;
+  render();
+}
+$('record').onclick = () => {
+  if (recorder) {
+    if (recorder.state === 'recording') {
+      if (recordingScript) pause();
+      recorder.stop();
+    }
+    return;
+  }
+  let stream;
+  try {
+    if (!canvas.captureStream || typeof MediaRecorder === 'undefined') throw new Error('Video recording is unavailable in this browser.');
+    const mimeType = ['video/mp4;codecs=avc1.420028','video/webm;codecs=vp9','video/webm;codecs=vp8','video/mp4','video/webm']
+      .find(type => MediaRecorder.isTypeSupported(type));
+    stream = canvas.captureStream(30);
+    recorder = new MediaRecorder(stream, mimeType ? {mimeType,videoBitsPerSecond:8000000} : {videoBitsPerSecond:8000000});
+    const chunks = [];
+    let failed = false;
+    recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+    recorder.onerror = () => { failed = true; status('Video recording failed.'); };
+    recorder.onstop = () => {
+      const type = recorder.mimeType || chunks[0]?.type || 'video/webm';
+      stream.getTracks().forEach(track => track.stop());
+      if (recordingScript) pause();
+      unlockRecording();
+      if (failed || !chunks.length) { status('The browser could not export this recording.'); return; }
+      download(new Blob(chunks,{type}), type.includes('mp4') ? 'mp4' : 'webm');
+      status('Video exported.');
+    };
+    recordingScript = mode === 'script';
+    if (recordingScript) {
+      pause();
+      time = 0;
+      $('play').disabled = $('seek').disabled = $('drawing').disabled = true;
+      $('draw').disabled = $('line').disabled = true;
+    }
+    $('run').disabled = true;
+    recorder.start();
+    $('record').textContent = 'Stop recording';
+    status(recordingScript ? 'Recording choreography…' : 'Recording live drawing…');
+    render();
+    if (recordingScript) play();
+    else liveCapture = setInterval(render, 1000 / 30);
+  } catch (error) {
+    stream?.getTracks().forEach(track => track.stop());
+    unlockRecording();
+    status(error.message);
+  }
+};
+
+try {
+  renderStage = createRenderer(canvas, limit);
+  render();
+} catch (error) {
+  status(error.message);
+  for (const id of ['run','record','snapshot','draw','line']) $(id).disabled = true;
+}
