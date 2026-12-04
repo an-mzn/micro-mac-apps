@@ -14,4 +14,8 @@ These are just a few of the small tools in the collection. There’s more to exp
 - [Keyboard Power](apps/keyboard-power/README.md) — adjusts keyboard backlight inactivity by power source.
 - [Adobe Appearance Sync](apps/indesign-appearance-sync/README.md) — follows the macOS appearance in InDesign, Illustrator, and Photoshop.
 
+## Creative tools
+
+- [Contour](creative/contour/README.md) — an offline drawing and animation studio for liquid outlines.
+
 Projects are independent; building one does not build or install the others.
