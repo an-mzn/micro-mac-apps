@@ -7,14 +7,11 @@ const ringRadius = 214;
 const count = 8;
 const pitch = 2 * Math.PI / count;
 const launch = 1.56;
-const spreadEnd = 2.90;
-const settleEnd = 4.0;
+const settleEnd = 4;
 const gatherStart = 5.74;
-const gatherSettleEnd = 5.88;
 const packedAt = 6.65;
 const seedRadius = 41;
 const satelliteRadius = 63;
-const settleAngle = Math.PI / 10;
 
 circle("ring", [
   {t:0, ...center, r:72},
@@ -28,48 +25,73 @@ const unit = t => Math.max(0, Math.min(1,t));
 const smooth = t => { const u=unit(t); return u*u*(3-2*u); };
 const onRim = angle => ({x:center.x+Math.sin(angle)*ringRadius, y:center.y-Math.cos(angle)*ringRadius});
 
-// The moving part of the chain shares one angular displacement.
-const launchShoulder = .32;
+// Unwrapped leading angles fitted to the visible beats and the slower outbound tempo.
+const outward = [
+  [launch,0], [1.75,14], [1.98,62], [2.22,139], [2.47,228],
+  [2.72,294], [2.90,339], [3.20,352], [3.55,358], [settleEnd,360]
+];
+const inward = [
+  [gatherStart,360], [5.80,347], [5.90,285], [6.00,198],
+  [6.10,104], [6.20,57], [6.30,35], [6.42,13], [6.53,3], [packedAt,0]
+];
+
+function angularCurve(keys) {
+  const slopes = keys.slice(1).map(([t,a],i) => (a-keys[i][1])/(t-keys[i][0]));
+  const tangents = [0, ...slopes.slice(1).map((s,i) => 2*s*slopes[i]/(s+slopes[i])), 0];
+  return time => {
+    for (let i=1; i<keys.length; i++) {
+      const [end,b] = keys[i];
+      if (time > end) continue;
+      const [start,a] = keys[i-1];
+      const interval = end-start;
+      const u = unit((time-start)/interval);
+      const h = smooth(u);
+      return mix(a,b,h)+interval*(tangents[i-1]*u*(1-u)**2+tangents[i]*u*u*(u-1));
+    }
+    return keys.at(-1)[1];
+  };
+}
+
+const outboundAngle = angularCurve(outward);
+const inboundAngle = angularCurve(inward);
+const shoulder = .24;
+
 function separate(distance) {
+  const u = unit(distance/shoulder);
   if (distance <= 0) return 0;
-  if (distance >= launchShoulder) return distance-launchShoulder/2;
-  const u = distance/launchShoulder;
-  return launchShoulder*u*u*u*(1-u/2);
+  if (distance >= shoulder) return distance-shoulder/2;
+  return shoulder*u*u*u*(1-u/2);
 }
 
 for (let slot=count; slot>=1; slot--) {
   const top = slot===1;
   const offset = pitch*(count-slot);
-  function pose(u) {
-    const total = pitch*count-settleAngle+launchShoulder/2;
-    const spacing = mix(.7, 1, smooth((u-.32)/.64));
-    const angle = separate(total*smooth(u)-offset*spacing);
-    const size = mix(seedRadius,satelliteRadius,smooth(u/.38));
-    return {...onRim(angle), r:size, opacity:top ? 1 : smooth(angle*ringRadius/seedRadius), fill:0};
+  function pose(degrees, collecting) {
+    const fraction = unit(degrees/360);
+    const spacing = mix(collecting ? .52 : .64, 1, smooth(fraction));
+    const front = fraction*2*Math.PI;
+    const angle = separate(front+shoulder/2-offset*spacing);
+    // Keep the leader at the top until it has physically cleared the cluster.
+    const leadAngle = offset===0 && front<shoulder
+      ? front*smooth(front/shoulder) : angle;
+    const r = mix(seedRadius,satelliteRadius,smooth(fraction/(collecting ? .36 : .42)));
+    const fill = collecting && top ? smooth((.25-fraction)/.10)*(1-smooth((.085-fraction)/.085)) : 0;
+    return {...onRim(leadAngle), r, opacity:top ? 1 : smooth(leadAngle*ringRadius/seedRadius), fill};
   }
   const keys = [
     {t:.57, ...onRim(0), r:0, opacity:top ? 1 : 0, fill:1},
     {t:.68, r:26, ease:"smooth"},
     {t:.97, r:seedRadius, fill:0, ease:"smooth"},
-    {t:launch, ...pose(0)}
+    {t:launch, ...pose(0,false)}
   ];
-  for (let i=1; i<=160; i++) {
-    const u=i/160;
-    keys.push({t:mix(launch,spreadEnd,u), ...pose(u)});
-  }
-  const target = pitch*slot;
-  for (let i=1; i<=64; i++) {
-    const u=i/64;
-    keys.push({t:mix(spreadEnd,settleEnd,u),...onRim(target-settleAngle*(1-smooth(u)))});
+  for (let i=1; i<=300; i++) {
+    const t=mix(launch,settleEnd,i/300);
+    keys.push({t, ...pose(outboundAngle(t),false)});
   }
   keys.push({t:gatherStart});
-  for (let i=1; i<=24; i++) {
-    const u=i/24;
-    keys.push({t:mix(gatherStart,gatherSettleEnd,u),...onRim(target-settleAngle*smooth(u))});
-  }
-  for (let i=1; i<=160; i++) {
-    const u=i/160;
-    keys.push({t:mix(gatherSettleEnd,packedAt,u), ...pose(1-u)});
+  for (let i=1; i<=300; i++) {
+    const t=mix(gatherStart,packedAt,i/300);
+    keys.push({t, ...pose(inboundAngle(t),true)});
   }
   keys.push({t:6.81, r:32, fill:0, ease:"smooth"});
   keys.push({t:6.98, r:13, fill:1, ease:"smooth"});
