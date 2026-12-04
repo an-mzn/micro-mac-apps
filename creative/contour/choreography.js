@@ -8,10 +8,23 @@ const count = 8;
 const pitch = 2 * Math.PI / count;
 const firstDeparture = 1.56;
 const departureGap = .11;
-const rampTime = .14;
-const cruiseSpeed = pitch / .15;
-const departures = Array.from({length:count}, (_,i) => firstDeparture+i*departureGap);
-const arrivals = departures.map((departure,i) => departure+(count-i)*pitch/cruiseSpeed+rampTime);
+const spreadDuration = 1.34;
+const easeIn = .36;
+const easeOut = .42;
+const cruiseSpeed = 2*Math.PI / (spreadDuration-(easeIn+easeOut)/2);
+
+function motionFor(target) {
+  // Short routes use shorter ramps so every circle can reach the same peak speed.
+  const scale = Math.min(1, 1.8*target/(cruiseSpeed*(easeIn+easeOut)));
+  const accelerate = easeIn*scale;
+  const brake = easeOut*scale;
+  const duration = target/cruiseSpeed+(accelerate+brake)/2;
+  return {target, accelerate, brake, duration};
+}
+
+const motions = Array.from({length:count}, (_,i) => motionFor((count-i)*pitch));
+const departures = motions.map((_,i) => firstDeparture+i*departureGap);
+const arrivals = departures.map((departure,i) => departure+motions[i].duration);
 const arrival = Math.max(...arrivals);
 const gatherStart = 5.5;
 const packedAt = gatherStart + (arrival-firstDeparture);
@@ -32,19 +45,18 @@ const onRim = angle => ({
   y:center.y - Math.cos(angle)*ringRadius
 });
 
-// Integrate the smooth velocity ramp so each circle reaches the same cruising speed.
-function rampDistance(seconds) {
-  const u = seconds / rampTime;
-  return cruiseSpeed * rampTime * u*u*u*(1-u/2);
+// Integrate smoothstep velocity for a gradual launch and a softer, longer landing.
+function rampDistance(seconds, ramp) {
+  const u = seconds/ramp;
+  return cruiseSpeed*ramp*u*u*u*(1-u/2);
 }
 
-function angleTraveled(seconds, target) {
-  const travelTime = target / cruiseSpeed + rampTime;
+function angleTraveled(seconds, {target, accelerate, brake, duration}) {
   if (seconds <= 0) return 0;
-  if (seconds >= travelTime) return target;
-  if (seconds < rampTime) return rampDistance(seconds);
-  if (seconds > travelTime-rampTime) return target-rampDistance(travelTime-seconds);
-  return cruiseSpeed * (seconds-rampTime/2);
+  if (seconds >= duration) return target;
+  if (seconds < accelerate) return rampDistance(seconds,accelerate);
+  if (seconds > duration-brake) return target-rampDistance(duration-seconds,brake);
+  return cruiseSpeed*(seconds-accelerate/2);
 }
 
 // Include every departure on the shared clock so motion starts on its exact beat.
@@ -57,14 +69,14 @@ const spreadTimes = [...new Set([
 
 for (let slot = count; slot >= 1; slot--) {
   // The first circle takes a full lap. The last travels one eighth of a turn.
-  const target = pitch * slot;
+  const motion = motions[count-slot];
   const depart = departures[count-slot];
   const stackedOpacity = slot === 1 ? 1 : 0;
   const departurePose = {t:firstDeparture, ...onRim(0), r:seedRadius, opacity:stackedOpacity};
   const spread = [departurePose];
 
   for (const t of spreadTimes) {
-    const angle = t === arrival ? target : angleTraveled(t-depart,target);
+    const angle = angleTraveled(t-depart,motion);
     const growth = easyEase(Math.min(1,(t-firstDeparture)/.46));
     // The last circle to leave supplies the visible outline for the initial stack.
     const opacity = slot === 1 ? 1 : easyEase(Math.min(1, angle*ringRadius/seedRadius));
