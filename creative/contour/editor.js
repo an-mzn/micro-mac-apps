@@ -45,7 +45,6 @@ function currentPalette() {
   if (mode !== 'script' || !referenceDemo) return view;
   return {
     ...view,
-    background:view.background === '#050505' ? '#111111' : view.background,
     stroke:view.stroke === '#f5f5ed' ? '#ffffff' : view.stroke,
     thickness:view.thickness === 1.7 ? 2.7 : view.thickness,
     feather:.85,

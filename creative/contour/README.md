@@ -37,7 +37,7 @@ Creating, moving, and deleting a shape each count as one edit. The editor keeps 
 
 ## Reference demo and video export
 
-The untouched example uses the reference palette and softer outlines when the corresponding drawing controls are at their defaults. The demo uses frame-by-frame measurements from the 30 fps reference for the main ring radius, visible satellite count, angular spacing, and satellite radius. The hidden outlines in the initial fused bead are inferred.
+The untouched example uses neutral white strokes and softer outlines when the corresponding drawing controls are at their defaults. The demo uses frame-by-frame measurements from the 30 fps reference for the main ring radius, visible satellite count, angular spacing, and satellite radius. The hidden outlines in the initial fused bead are inferred.
 
 Video exports use a fixed frame clock. The export menu offers 30 fps for reference comparison, 60 fps by default, and 120 fps where the browser supports encoding the selected dimensions. Scripted export renders from the timeline. Live recording captures drawing changes and replays them on the export clock when stopped. Video encoding requires WebCodecs. Contour tries H.264 MP4 first and VP9 WebM when H.264 is unavailable.
 
