@@ -61,27 +61,26 @@ function onRim(degrees, radius) {
   return {x:center.x+Math.sin(angle)*radius, y:center.y-Math.cos(angle)*radius};
 }
 
-// Full pixel diameters fitted to the upper and lower openings in reference frames 25–34.
-const beadOpenings = [
-  [34,31,0,0], [44,32,0,0], [50,33,0,0], [54,35,42,32],
-  [58,36,46,33], [60,37,50,34], [62,38,52,35], [64,38,54,35],
-  [64,39,56,36], [66,39,58,36], [67,40,60,38], [69,41,62,39],
-  [72,42,64,40], [74,43,68,42], [78,45,73,44], [82,47,78,46]
-];
+function ease(value) {
+  const u = Math.max(0,Math.min(1,value));
+  return u*u*(3-2*u);
+}
+
+function staggeredBead(slot, frame) {
+  const elapsed = frame/30-.485-slot*.003;
+  const xOffset = (slot%4-1.5)*.75;
+  const yOffset = (Math.floor(slot/4)-.5)*1.25;
+  const radius = 30*ease(elapsed/.17)+12*ease((elapsed-.14)/.40);
+  return {
+    x:center.x+xOffset,
+    y:center.y-ringRadii[frame]-6.2+yOffset,
+    r:radius, opacity:1, fill:0
+  };
+}
 
 function arrangement(frame) {
-  if (frame < 18) return [0,0,0,0,0];
-  if (frame < 45) {
-    const radius = frame < 25 ? Math.min(34, 18+(frame-18)*2.6)
-      : 36+6*Math.min(1,(frame-26)/13);
-    const fill = frame <= 34 ? 1 : Math.max(0,(40-frame)/6);
-    return [0,0,radius,1,fill];
-  }
-  if (frame < 45+spread.length) {
-    const [angle,gap,radius,count] = spread[frame-45];
-    const fill = frame===49 ? .9 : frame===50 ? .95 : 0;
-    return [angle,gap,radius,count,fill];
-  }
+  if (frame < 45) return [0,0,0,0,0];
+  if (frame < 45+spread.length) return [...spread[frame-45],0];
   if (frame < 172) return [45,45,63,8,0];
   if (frame < 172+gather.length) return [...gather[frame-172],0];
   if (frame <= 212) return [0,0,[31,25,20,14,10,0][frame-207],1,1];
@@ -91,7 +90,15 @@ function arrangement(frame) {
 for (let slot=0; slot<8; slot++) {
   const keys = [];
   for (let frame=0; frame<ringRadii.length; frame++) {
+    if (frame < 45) {
+      keys.push({t:frame/fps,...staggeredBead(slot,frame)});
+      continue;
+    }
     const [first,gap,r,count,fill] = arrangement(frame);
+    if (frame < 63 && slot >= count) {
+      keys.push({t:frame/fps,...staggeredBead(slot,frame),r});
+      continue;
+    }
     const visible = slot<count;
     // The hidden arcs share the stack. On reveal, start the blend at the
     // measured position so a new circle does not streak across the frame.
@@ -111,11 +118,8 @@ for (let slot=0; slot<8; slot++) {
       angle = first+offset;
       opacity = Math.max(0,Math.min(1,(frame-187)/2,(205-frame)/12));
     }
-    const [upperHoleWidth,upperHoleHeight,lowerHoleWidth,lowerHoleHeight] =
-      slot===0 ? beadOpenings[frame-25] ?? [0,0,0,0] : [0,0,0,0];
     keys.push({
       t:frame/fps, ...onRim(angle,ringRadii[frame]), r,
-      upperHoleWidth, upperHoleHeight, lowerHoleWidth, lowerHoleHeight,
       opacity, fill:visible && frame<=50 ? fill : slot===0 ? fill : 0
     });
   }
@@ -150,16 +154,15 @@ function validateChoreography(data, limit) {
     if (typeof id !== 'string' || !id.trim() || ids.has(id)) throw new Error('Each shape needs a unique text ID.');
     ids.add(id);
     if (!Array.isArray(keys) || !keys.length || keys.length > 2000) throw new Error(id + ' needs 1 to 2000 keyframes.');
-    const holes = ['upperHoleWidth','upperHoleHeight','lowerHoleWidth','lowerHoleHeight'];
-    const fields = type === 'circle' ? ['x','y','r','opacity','fill',...holes] : ['x','y','x2','y2','opacity'];
-    let previous = {t:-1, opacity:1, color:null, fill:0, ...Object.fromEntries(holes.map(key => [key,0]))};
+    const fields = type === 'circle' ? ['x','y','r','opacity','fill'] : ['x','y','x2','y2','opacity'];
+    let previous = {t:-1, opacity:1, color:null, fill:0};
     const frames = keys.map(key => {
       if (!key || typeof key !== 'object') throw new Error(id + ' has an invalid keyframe.');
       const frame = {...previous, ...key, t:key.t, ease:key.ease ?? 'linear'};
       if (!Number.isFinite(frame.t) || frame.t <= previous.t || frame.t < 0 || frame.t > data.seconds)
         throw new Error(id + ' needs strictly increasing times within the duration.');
       if (!fields.every(field => Number.isFinite(frame[field]) && Math.abs(frame[field]) <= 100000)
-        || frame.opacity < 0 || frame.opacity > 1 || (type === 'circle' && (frame.r < 0 || frame.fill < 0 || frame.fill > 1 || holes.some(key => frame[key] < 0))))
+        || frame.opacity < 0 || frame.opacity > 1 || (type === 'circle' && (frame.r < 0 || frame.fill < 0 || frame.fill > 1)))
         throw new Error(id + ' has invalid geometry or opacity.');
       if (frame.color !== null && (typeof frame.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(frame.color)))
         throw new Error(id + ' needs a six-digit hex color or null.');

@@ -22,7 +22,7 @@ function createRenderer(canvas, limit) {
   uniform int count;
   uniform vec4 geometry[${limit}];
   uniform vec4 style[${limit}];
-  uniform vec4 openings[${limit}];
+  uniform float crowding[${limit}];
   uniform vec2 size;
   uniform vec2 origin;
   uniform vec4 background;
@@ -37,6 +37,15 @@ function createRenderer(canvas, limit) {
     float second = 10000.0;
     float firstOpacity = 0.0;
     float secondOpacity = 0.0;
+    float firstStack = 0.0;
+    float secondStack = 0.0;
+    float firstCurvature = 1.0;
+    float secondCurvature = 1.0;
+    float packedDistance = 10000.0;
+    float separateDistance = 10000.0;
+    float packedWeight = 0.0;
+    float packedOpacity = 0.0;
+    float separateOpacity = 0.0;
     vec3 firstColor = vec3(0.0);
     vec3 inkColor = vec3(0.0);
     float ink = 0.0;
@@ -52,19 +61,16 @@ function createRenderer(canvas, limit) {
       vec2 delta = p - g.xy;
       float d;
       float fillCoverage = 0.0;
+      float localCrowding = 0.0;
+      float curvature = 1.0;
       if (s.a > 0.0) {
         float signedDistance = length(delta) - g.z;
         d = abs(signedDistance);
         fillCoverage = g.w * (1.0 - smoothstep(-feather, feather, signedDistance));
-        if (fillCoverage > 0.0) {
-          vec4 lobes = openings[i];
-          vec2 radii = (delta.y < 0.0 ? lobes.xy : lobes.zw) * .5;
-          if (min(radii.x, radii.y) > 0.0) {
-            vec2 local = delta - vec2(0.0, sign(delta.y) * (radii.y + 1.5));
-            float aperture = (length(local / radii) - 1.0) * min(radii.x, radii.y);
-            fillCoverage *= smoothstep(-feather, feather, aperture);
-          }
-        }
+        // A stack loses its collective pull as its curvature falls during growth.
+        float scale = max(magnetism, .001);
+        curvature = 1.0 - smoothstep(scale * 1.68, scale * 2.02, g.z);
+        localCrowding = crowding[i] * curvature * (1.0 - smoothstep(-3.0, 0.0, signedDistance));
       } else {
         vec2 axis = g.zw - g.xy;
         d = length(delta - axis * clamp(dot(delta, axis) / max(dot(axis, axis), .001), 0.0, 1.0));
@@ -79,19 +85,45 @@ function createRenderer(canvas, limit) {
       float weight = opacity * (1.0 - smoothstep(0.0, 1.0, d * d / colorRadiusSquared));
       colorSum += weight * s.rgb;
       weightSum += weight;
+      if (localCrowding > 0.0 && d < packedDistance) {
+        packedDistance = d;
+        packedWeight = localCrowding;
+        packedOpacity = opacity;
+      } else if (crowding[i] == 0.0 && d < separateDistance) {
+        separateDistance = d;
+        separateOpacity = opacity;
+      }
       if (d < nearest) {
         second = nearest; secondOpacity = firstOpacity;
+        secondStack = firstStack; secondCurvature = firstCurvature;
         nearest = d; firstOpacity = opacity; firstColor = s.rgb;
+        firstStack = crowding[i]; firstCurvature = curvature;
       } else if (d < second) {
-        second = d; secondOpacity = opacity;
+        second = d; secondOpacity = opacity; secondStack = crowding[i]; secondCurvature = curvature;
       }
     }
     // Both contours must be close for the blend to add material.
     float strength = min(firstOpacity, secondOpacity);
     float reach = magnetism * strength;
+    if (min(firstStack, secondStack) > 0.0) {
+      reach *= mix(1.0, max(firstCurvature, secondCurvature), clamp(min(firstStack, secondStack) / 2.0, 0.0, 1.0));
+    }
     float proximity = max(reach - (second - nearest), 0.0);
     float fused = nearest - proximity * proximity / max(4.0 * reach, .001);
     float junction = proximity > 0.0 ? strength * (1.0 - smoothstep(edge - feather, edge + feather, fused)) : 0.0;
+    // A tight stack pulls more liquid from a separate contour within its reach.
+    if (packedWeight > 0.0 && separateOpacity > 0.0) {
+      float distance = min(packedDistance, separateDistance);
+      float contact = 1.0 - smoothstep(magnetism * .65, magnetism * 1.35, distance);
+      float opacity = min(packedOpacity, separateOpacity);
+      float groupReach = magnetism * opacity * (1.0 + .52 * packedWeight * contact);
+      float groupProximity = max(groupReach - abs(packedDistance-separateDistance), 0.0);
+      float groupSurface = min(packedDistance,separateDistance)
+        - groupProximity * groupProximity / max(4.0 * groupReach, .001);
+      if (groupProximity > 0.0) {
+        junction = max(junction, opacity * (1.0 - smoothstep(edge - feather, edge + feather, groupSurface)));
+      }
+    }
     float alpha = max(ink, junction);
     vec3 foreground = ink > 0.0 ? inkColor : firstColor;
     if (magnetism > 0.0 && weightSum > .0001) foreground = colorSum / weightSum;
@@ -113,8 +145,8 @@ function createRenderer(canvas, limit) {
   const count = gl.getUniformLocation(program, 'count');
   const geometry = gl.getUniformLocation(program, 'geometry[0]');
   const style = gl.getUniformLocation(program, 'style[0]');
-  const openings = gl.getUniformLocation(program, 'openings[0]');
-  const holeDimensions = new Float32Array(limit * 4);
+  const crowding = gl.getUniformLocation(program, 'crowding[0]');
+  const crowdWeights = new Float32Array(limit);
   const coords = new Float32Array(limit * 4);
   const styles = new Float32Array(limit * 4);
   const rgb = hex => {
@@ -135,16 +167,25 @@ function createRenderer(canvas, limit) {
     visible.forEach((shape, i) => {
       const offset = 4 * i;
       coords.set([shape.x, shape.y, shape.type === 'circle' ? shape.r : shape.x2, shape.type === 'circle' ? shape.fill ?? 0 : shape.y2], offset);
-      holeDimensions.set([
-        shape.upperHoleWidth ?? 0, shape.upperHoleHeight ?? 0,
-        shape.lowerHoleWidth ?? 0, shape.lowerHoleHeight ?? 0
-      ], offset);
+      crowdWeights[i] = 0;
+      if (shape.type === 'circle' && view.magnetism > 0) {
+        const range = Math.max(1, view.magnetism * .33);
+        for (const neighbour of visible) {
+          if (neighbour === shape || neighbour.type !== 'circle') continue;
+          const separation = Math.hypot(shape.x-neighbour.x, shape.y-neighbour.y)
+            + Math.abs(shape.r-neighbour.r);
+          const u = Math.min(1, separation/range);
+          crowdWeights[i] += neighbour.opacity * (1-u*u*(3-2*u));
+        }
+        // Two contours retain the existing pairwise response.
+        crowdWeights[i] = Math.min(6, Math.max(0, crowdWeights[i]-1));
+      }
       styles.set([...rgb(shape.color ?? view.stroke), shape.type === 'line' ? -shape.opacity : shape.opacity], offset);
     });
     gl.uniform1i(count, visible.length);
     gl.uniform4fv(geometry, coords);
     gl.uniform4fv(style, styles);
-    gl.uniform4fv(openings, holeDimensions);
+    gl.uniform1fv(crowding, crowdWeights);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 }
