@@ -57,7 +57,6 @@ function render() {
   $('seek').value = time;
   $('time').textContent = time.toFixed(2) + ' / ' + seconds.toFixed(2) + ' s';
   const canEdit = mode === 'drawing' && !gesture;
-  $('delete').disabled = !canEdit || !selected;
   $('undo').disabled = !canEdit || !undoStack.length;
   $('redo').disabled = !canEdit || !redoStack.length;
   const selectedColor = $('selected-color');
@@ -278,7 +277,7 @@ document.addEventListener('keydown', event => {
     if (!event.repeat) togglePlayback();
   }
 });
-$('delete').onclick = $('menu').onclick = removeSelected;
+$('menu').onclick = removeSelected;
 function drawingMode() {
   if (recordingScript) return;
   pause();

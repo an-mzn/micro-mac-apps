@@ -1,33 +1,62 @@
 'use strict';
 
-const example = `// One ring grows, gathers satellites, then sheds them.
-duration(8);
+const example = `// The small circles emerge at twelve o'clock and travel through the ring.
+duration(8.1);
+const center = {x:360, y:450};
+const ringRadius = 214;
+const top = {x:center.x, y:center.y-ringRadius};
+
 circle("ring", [
-  {t:0, x:360, y:450, r:0},
-  {t:.85, r:214, ease:"smooth"},
-  {t:6.6, r:214},
-  {t:7.9, r:0, ease:"smooth"}
+  {t:0, ...center, r:0},
+  {t:.86, r:ringRadius, ease:"smooth"},
+  {t:7.48, r:ringRadius},
+  {t:8.1, r:0, ease:"smooth"}
 ]);
 
-for (let i = 0; i < 8; i++) {
-  const start = .85 + i * .19;
-  const end = 5.7 + i * .074;
-  const angle = i * Math.PI / 4 - Math.PI / 2;
-  const at = (a, d) => ({
-    x:360 + Math.cos(a) * d,
-    y:450 + Math.sin(a) * d
-  });
-  const keys = [{t:start, ...at(angle, 214), r:0}];
-  keys.push({t:start + .55, r:62, ease:"smooth"});
-  for (let j = 0; j <= 36; j++) {
-    const t = 3 + j / 15;
-    keys.push({t, ...at(angle + (t - 3) * .48, 214)});
+const mix = (a, b, t) => a + (b-a)*t;
+const easyEase = t => t*t*(3-2*t);
+
+function travel(keys, start, duration, from, bend, to, startRadius, endRadius) {
+  // Sample a curve with zero velocity at both ends of the move.
+  const steps = 32;
+  for (let step = 1; step <= steps; step++) {
+    const progress = step / steps;
+    const u = easyEase(progress);
+    keys.push({
+      t:start + duration * progress,
+      x:mix(mix(from.x,bend.x,u), mix(bend.x,to.x,u), u),
+      y:mix(mix(from.y,bend.y,u), mix(bend.y,to.y,u), u),
+      r:mix(startRadius,endRadius,u)
+    });
   }
-  keys.push({t:end, ...at(angle + (end - 3) * .48, 214)});
-  keys.push({t:end + .35, ...at(angle + (end - 3) * .48, 204),
-    r:0, ease:"smooth"});
+}
+
+for (let i = 0; i < 8; i++) {
+  const angle = i * Math.PI / 4 - Math.PI / 2;
+  const target = {
+    x:center.x + Math.cos(angle)*ringRadius,
+    y:center.y + Math.sin(angle)*ringRadius
+  };
+  const bend = {
+    x:mix((top.x + target.x)/2, center.x, .34),
+    y:mix((top.y + target.y)/2, center.y, .34)
+  };
+  const spawn = i === 0 ? .83 : 1.34 + (i-1)*.145;
+  const depart = spawn + (i === 0 ? .58 : .16);
+  const returnAt = 5.56 + (7-i)*.14;
+  const returnDuration = .64;
+
+  const keys = [
+    {t:spawn, ...top, r:0},
+    {t:depart, r:48, ease:"smooth"}
+  ];
+  travel(keys, depart, .7, top, bend, target, 48, 62);
+  keys.push({t:returnAt});
+  travel(keys, returnAt, returnDuration, target, bend, top, 62, 34);
+  keys.push({t:returnAt + returnDuration + .24, r:0, ease:"smooth"});
   circle("satellite-" + i, keys);
-}`;
+}
+`;
 
 function sample(track, t) {
   const frames = track.frames;

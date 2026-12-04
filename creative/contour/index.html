@@ -30,11 +30,12 @@
 <button id="line" class="icon-button" aria-label="Line" title="Line (L)" aria-keyshortcuts="L" aria-pressed="false">
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5"/></svg>
 </button>
-<button id="delete" class="icon-button" aria-label="Delete" title="Delete (Backspace)" aria-keyshortcuts="Backspace Delete" disabled>
-<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 14h10l1-14M10 10v6m4-6v6"/></svg>
+<button id="undo" class="icon-button" aria-label="Undo" disabled title="Undo (⌘Z / Ctrl+Z)" aria-keyshortcuts="Meta+Z Control+Z">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5-5 5 5 5M4 10h10a5 5 0 0 1 0 10h-2"/></svg>
 </button>
-<button id="undo" disabled title="Undo (⌘Z / Ctrl+Z)" aria-keyshortcuts="Meta+Z Control+Z">Undo</button>
-<button id="redo" disabled title="Redo (⇧⌘Z / Ctrl+Y)" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y">Redo</button>
+<button id="redo" class="icon-button" aria-label="Redo" disabled title="Redo (⇧⌘Z / Ctrl+Y)" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5m5-5H10a5 5 0 0 0 0 10h2"/></svg>
+</button>
 <div class="resolution" role="group" aria-label="Canvas dimensions in pixels" title="Edit the canvas dimensions in pixels">
 <input id="canvas-width" type="text" inputmode="numeric" maxlength="4" value="720" aria-label="Canvas width in pixels" spellcheck="false">
 <span aria-hidden="true">×</span>

@@ -6,7 +6,7 @@ Open `index.html` in a desktop browser with WebGL 2 enabled. There is no build o
 
 - Drag from the centre to set a circle's radius, or switch to **Line** and drag between endpoints. Click and release a shape to select it, then drag it to move it. Dragging from an unselected shape draws a new one. Press Esc to clear selection before drawing over a selected shape.
 - Press Backspace or Delete to remove the selected shape, or right-click it and choose **Delete**.
-- **Run script** plays the included orbit choreography. Edit the JavaScript to create your own sequence. Use the timeline to scrub and **Back to drawing** to return to your manual composition.
+- **Run script** plays the included choreography. Small circles spawn at the top, ease through the larger circle, and hold their final positions around its rim. Edit the JavaScript to create your own sequence. Use the timeline to scrub and **Back to drawing** to return to your manual composition.
 - Click either pixel dimension in the drawing toolbar and type a value from 64 to 2160. The canvas resizes as you type valid values. Resizing crops or extends the canvas around the same centre without scaling the artwork. The default is 720 × 900.
 - **Canvas** sets the background color. **Strokes** sets the default color for circles and lines. Select a shape to give it a separate color with **Selected**. In scripts, set `color` on a keyframe to a six-digit hex value, or use `null` to return to the default.
 - **Thickness** sets the width of every stroke in pixels. **Fluid magnetism** controls how far nearby strokes reach to form liquid joins. At zero, the strokes have no liquid deformation. Both settings apply to drawings, scripts, and exports.
