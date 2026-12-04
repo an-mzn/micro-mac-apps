@@ -26,6 +26,8 @@ let copiedShapes = [];
 let gesture = null;
 let playback = null;
 let recorder = null;
+const recordingFps = 90;
+const recordingInterval = 1000 / recordingFps;
 let liveCapture = null;
 let runningScript = false;
 let recordingScript = false;
@@ -426,7 +428,10 @@ function updatePlaybackButton(playing) {
 }
 
 function pause() {
-  if (playback !== null) cancelAnimationFrame(playback);
+  if (playback !== null) {
+    if (recordingScript) clearTimeout(playback);
+    else cancelAnimationFrame(playback);
+  }
   playback = null;
   updatePlaybackButton(false);
 }
@@ -435,6 +440,9 @@ function play() {
   if (time >= seconds) time = 0;
   const origin = performance.now() - time * 1000;
   updatePlaybackButton(true);
+  const schedule = () => recordingScript
+    ? setTimeout(() => tick(performance.now()), recordingInterval)
+    : requestAnimationFrame(tick);
   function tick(now) {
     const elapsed = Math.max(0, (now-origin)/1000);
     const loop = $('loop').checked && !recordingScript;
@@ -443,9 +451,9 @@ function play() {
     if (!loop && elapsed >= seconds) {
       pause();
       if (recordingScript && recorder?.state === 'recording') recorder.stop();
-    } else playback = requestAnimationFrame(tick);
+    } else playback = schedule();
   }
-  playback = requestAnimationFrame(tick);
+  playback = schedule();
 }
 function togglePlayback() {
   if (playback === null) play();
@@ -583,10 +591,10 @@ $('record').onclick = $('stop-recording').onclick = () => {
   let stream;
   try {
     if (!canvas.captureStream || typeof MediaRecorder === 'undefined') throw new Error('Video recording is unavailable in this browser.');
-    const mimeType = ['video/mp4;codecs=avc1.420028','video/webm;codecs=vp9','video/webm;codecs=vp8','video/mp4','video/webm']
+    const mimeType = ['video/mp4;codecs=avc1.42002a','video/webm;codecs=vp9','video/webm;codecs=vp8','video/mp4','video/webm']
       .find(type => MediaRecorder.isTypeSupported(type));
-    stream = canvas.captureStream(30);
-    recorder = new MediaRecorder(stream, mimeType ? {mimeType,videoBitsPerSecond:8000000} : {videoBitsPerSecond:8000000});
+    stream = canvas.captureStream(recordingFps);
+    recorder = new MediaRecorder(stream, mimeType ? {mimeType,videoBitsPerSecond:16000000} : {videoBitsPerSecond:16000000});
     const chunks = [];
     let failed = false;
     recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
@@ -600,9 +608,9 @@ $('record').onclick = $('stop-recording').onclick = () => {
       download(new Blob(chunks,{type}), type.includes('mp4') ? 'mp4' : 'webm');
       status('Video exported.');
     };
+    if (mode === 'script') pause();
     recordingScript = mode === 'script';
     if (recordingScript) {
-      pause();
       time = 0;
       $('play').disabled = $('seek').disabled = $('drawing').disabled = true;
       $('select').disabled = $('draw').disabled = $('line').disabled = true;
@@ -614,7 +622,7 @@ $('record').onclick = $('stop-recording').onclick = () => {
     status(recordingScript ? 'Recording choreography…' : 'Recording live drawing…');
     render();
     if (recordingScript) play();
-    else liveCapture = setInterval(render, 1000 / 30);
+    else liveCapture = setInterval(render, recordingInterval);
   } catch (error) {
     stream?.getTracks().forEach(track => track.stop());
     unlockRecording();
