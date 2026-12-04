@@ -4,7 +4,7 @@ Contour is an offline browser studio for drawing and animating liquid outlines. 
 
 Open `index.html` in a desktop browser with WebGL 2 enabled. There is no build or server step.
 
-- Drag from the centre to set a circle's radius, or switch to **Line** and drag between endpoints. Click a shape to select it and drag to move it. Hold Shift to draw over an existing shape.
+- Drag from the centre to set a circle's radius, or switch to **Line** and drag between endpoints. Click and release a shape to select it, then drag it to move it. Dragging from an unselected shape draws a new one. Hold Shift to draw over a selected shape.
 - Press Backspace or Delete to remove the selected shape, or right-click it and choose **Delete**.
 - **Run script** plays the included orbit choreography. Edit the JavaScript to create your own sequence. Use the timeline to scrub and **Back to drawing** to return to your manual composition.
 - **Save PNG** exports the current 720 × 900 frame. **Record video** captures the whole choreography from the beginning, or records live edits until you stop it. The browser chooses a supported MP4 or WebM format.

@@ -99,37 +99,48 @@ canvas.addEventListener('pointerdown', event => {
   $('menu').hidden = true;
   const start = point(event);
   const before = snapshotDrawing();
-  selected = event.shiftKey ? null : hit(start) ?? null;
-  gesture = {start, before, clientX:event.clientX, clientY:event.clientY, original:selected && {...selected}};
+  const target = event.shiftKey ? null : hit(start) ?? null;
+  const original = target && target === selected ? {...target} : null;
+  gesture = {start, before, target, original, clientX:event.clientX, clientY:event.clientY};
   canvas.setPointerCapture(event.pointerId);
   render();
 });
-canvas.addEventListener('pointermove', event => {
-  if (!gesture || !canvas.hasPointerCapture(event.pointerId)) return;
-  if (!gesture.dragged && Math.hypot(event.clientX-gesture.clientX,event.clientY-gesture.clientY) < 3) return;
+function updateGesture(event) {
+  const distance = Math.hypot(event.clientX-gesture.clientX,event.clientY-gesture.clientY);
+  if (!gesture.dragged && distance < 3) return;
   gesture.dragged = true;
   const p = point(event), start = gesture.start;
   if (gesture.original) {
     const a = gesture.original, dx = p.x-start.x, dy = p.y-start.y;
     Object.assign(selected, {x:a.x+dx, y:a.y+dy});
     if (a.type === 'line') Object.assign(selected,{x2:a.x2+dx,y2:a.y2+dy});
+  } else if (distance < 3) {
+    gesture.draft = null;
   } else if (shapes.length < limit) {
     gesture.draft = {type:tool, ...start, opacity:1};
     Object.assign(gesture.draft, tool === 'circle'
       ? {r:Math.hypot(p.x-start.x,p.y-start.y)}
       : {x2:p.x,y2:p.y});
   } else status('The drawing holds up to ' + limit + ' shapes.');
+}
+
+canvas.addEventListener('pointermove', event => {
+  if (!gesture || !canvas.hasPointerCapture(event.pointerId)) return;
+  updateGesture(event);
   render();
 });
 canvas.addEventListener('pointerup', event => {
   if (!gesture || !canvas.hasPointerCapture(event.pointerId)) return;
+  updateGesture(event);
   if (gesture.draft || (gesture.original &&
       (selected.x !== gesture.original.x || selected.y !== gesture.original.y))) {
     rememberEdit(gesture.before);
   }
   if (gesture.draft) {
-    selected = gesture.draft;
-    shapes.push(selected);
+    shapes.push(gesture.draft);
+    selected = null;
+  } else if (!gesture.dragged) {
+    selected = gesture.target;
   }
   gesture = null;
   render();
