@@ -27,6 +27,7 @@ function createRenderer(canvas, limit) {
   uniform vec4 background;
   uniform float thickness;
   uniform float magnetism;
+  uniform bool inverted;
   out vec4 color;
   void main() {
     vec2 p = origin + vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
@@ -83,6 +84,7 @@ function createRenderer(canvas, limit) {
     color = background.a > .5
       ? vec4(mix(background.rgb, foreground, alpha), 1.0)
       : vec4(foreground, alpha);
+    if (inverted) color.rgb = vec3(1.0) - color.rgb;
   }`);
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
@@ -92,6 +94,7 @@ function createRenderer(canvas, limit) {
   const background = gl.getUniformLocation(program, 'background');
   const thickness = gl.getUniformLocation(program, 'thickness');
   const magnetism = gl.getUniformLocation(program, 'magnetism');
+  const inverted = gl.getUniformLocation(program, 'inverted');
   const count = gl.getUniformLocation(program, 'count');
   const geometry = gl.getUniformLocation(program, 'geometry[0]');
   const style = gl.getUniformLocation(program, 'style[0]');
@@ -108,6 +111,7 @@ function createRenderer(canvas, limit) {
     gl.uniform4f(background, ...rgb(view.background), Number(!view.transparent));
     gl.uniform1f(thickness, view.thickness);
     gl.uniform1f(magnetism, view.magnetism * .6);
+    gl.uniform1i(inverted, Number(view.inverted));
     const visible = all.filter(shape => shape.opacity > 0 &&
       (shape.type === 'circle' ? shape.r > .25 : Math.hypot(shape.x2-shape.x, shape.y2-shape.y) > .25));
     visible.forEach((shape, i) => {

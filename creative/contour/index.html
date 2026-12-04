@@ -47,16 +47,17 @@
 </div>
 </div>
 <div class="canvas-settings" role="group" aria-label="Canvas colors">
-<label>Canvas <input id="background-color" type="color" value="#101110"></label>
+<label>Canvas <input id="background-color" type="color" value="#050505"></label>
 <label>Strokes <input id="stroke-color" type="color" value="#f5f5ed"></label>
 <label>Selected <input id="selected-color" type="color" value="#f5f5ed" disabled></label>
+<button id="invert-colors" type="button" aria-pressed="false">Invert colors</button>
 </div>
 <div class="canvas-settings fluid-controls" role="group" aria-label="Stroke and fluid settings">
 <label for="stroke-thickness">Thickness</label>
 <input id="stroke-thickness" type="range" min="0.5" max="16" step="0.1" value="1.7" aria-valuetext="1.7 px">
 <output id="stroke-thickness-value" for="stroke-thickness">1.7 px</output>
 <label for="fluid-magnetism">Fluid magnetism</label>
-<input id="fluid-magnetism" type="range" min="0" max="100" step="1" value="50" aria-valuetext="50%">
+<input id="fluid-magnetism" type="range" min="0" max="500" step="1" value="50" aria-valuetext="50%">
 <output id="fluid-magnetism-value" for="fluid-magnetism">50%</output>
 </div>
 <div class="stage"><div class="frame">

@@ -6,7 +6,8 @@ const referenceWidth = canvas.width;
 const referenceHeight = canvas.height;
 const dimensionInputs = [$('canvas-width'), $('canvas-height')];
 const view = {
-  x:0, y:0, background:$('background-color').value, stroke:$('stroke-color').value,
+  x:0, y:0, inverted:false,
+  background:$('background-color').value, stroke:$('stroke-color').value,
   thickness:$('stroke-thickness').valueAsNumber, magnetism:$('fluid-magnetism').valueAsNumber
 };
 const limit = 64;
@@ -33,6 +34,12 @@ let renderExport;
 let exportCanvas;
 const status = message => { $('status').textContent = message; };
 $('script').value = example;
+
+function paletteColor(hex) {
+  if (!view.inverted) return hex;
+  const channels = Number.parseInt(hex.slice(1), 16) ^ 0xffffff;
+  return '#' + channels.toString(16).padStart(6, '0');
+}
 
 function visibleShapes() {
   if (mode === 'script') return tracks.map(track => sample(track, time)).filter(Boolean);
@@ -69,7 +76,7 @@ function render() {
   $('clear-canvas').disabled = !canEdit || !shapes.length;
   const selectedColor = $('selected-color');
   selectedColor.disabled = !canEdit || !selection.size;
-  const color = canEdit ? selection.values().next().value?.color ?? view.stroke : view.stroke;
+  const color = paletteColor(canEdit ? selection.values().next().value?.color ?? view.stroke : view.stroke);
   if (selectedColor.value !== color) selectedColor.value = color;
   for (const input of dimensionInputs) input.disabled = !!recorder || !!gesture;
 }
@@ -501,15 +508,22 @@ for (const [id, field, unit] of [
     render();
   };
 }
-for (const [id, field] of [['background-color','background'], ['stroke-color','stroke']]) {
+const paletteFields = [['background-color','background'], ['stroke-color','stroke']];
+$('invert-colors').onclick = () => {
+  view.inverted = !view.inverted;
+  $('invert-colors').setAttribute('aria-pressed', String(view.inverted));
+  for (const [id, field] of paletteFields) $(id).value = paletteColor(view[field]);
+  render();
+};
+for (const [id, field] of paletteFields) {
   $(id).oninput = () => {
-    view[field] = $(id).value;
+    view[field] = paletteColor($(id).value);
     render();
   };
 }
 $('selected-color').onchange = () => {
   if (mode !== 'drawing' || !selection.size || gesture) return;
-  const color = $('selected-color').value;
+  const color = paletteColor($('selected-color').value);
   if ([...selection].every(shape => shape.color === color)) return;
   rememberEdit(snapshotDrawing());
   for (const shape of selection) shape.color = color;
@@ -613,5 +627,5 @@ try {
   render();
 } catch (error) {
   status(error.message);
-  for (const id of ['run','export','record','snapshot','snapshot-transparent','select','draw','line','canvas-width','canvas-height','background-color','stroke-color','stroke-thickness','fluid-magnetism']) $(id).disabled = true;
+  for (const id of ['run','export','record','snapshot','snapshot-transparent','select','draw','line','canvas-width','canvas-height','invert-colors','background-color','stroke-color','stroke-thickness','fluid-magnetism']) $(id).disabled = true;
 }
