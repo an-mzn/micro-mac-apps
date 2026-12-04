@@ -244,16 +244,24 @@ $('run').onclick = () => {
   });
 };
 
+function updatePlaybackButton(playing) {
+  const button = $('play');
+  const action = playing ? 'Pause' : 'Play';
+  button.classList.toggle('is-playing', playing);
+  button.setAttribute('aria-label', action);
+  button.title = action + ' (Space)';
+}
+
 function pause() {
   if (playback !== null) cancelAnimationFrame(playback);
   playback = null;
-  $('play').textContent = 'Play';
+  updatePlaybackButton(false);
 }
 function play() {
   pause();
   if (time >= seconds) time = 0;
   const origin = performance.now() - time * 1000;
-  $('play').textContent = 'Pause';
+  updatePlaybackButton(true);
   function tick(now) {
     const elapsed = Math.max(0, (now-origin)/1000);
     const loop = $('loop').checked && !recordingScript;
