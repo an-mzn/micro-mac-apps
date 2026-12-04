@@ -1,14 +1,24 @@
 'use strict';
 
-const example = `// The small circles emerge at twelve o'clock and travel clockwise along the rim.
+const example = `// Eight small circles grow together at twelve o'clock, then spread clockwise.
 duration(8.1);
 const center = {x:360, y:450};
 const ringRadius = 214;
 const fullTurn = 2 * Math.PI;
+const pitch = fullTurn / 8;
+const firstDeparture = 1.56;
+const departureGap = .06;
+const rampTime = .076;
+const cruiseSpeed = pitch / .084;
+const departures = Array.from({length:8}, (_,i) => firstDeparture+i*departureGap);
+const arrivals = departures.slice(0,7).map((departure,i) => departure+(7-i)*pitch/cruiseSpeed+rampTime);
+const arrival = Math.max(...arrivals);
+const seedRadius = 40;
+const satelliteRadius = 62;
 
 circle("ring", [
   {t:0, ...center, r:0},
-  {t:.86, r:ringRadius, ease:"smooth"},
+  {t:.54, r:ringRadius, ease:"smooth"},
   {t:7.48, r:ringRadius},
   {t:8.1, r:0, ease:"smooth"}
 ]);
@@ -20,44 +30,66 @@ const onRim = angle => ({
   y:center.y - Math.cos(angle)*ringRadius
 });
 
-function travel(keys, start, duration, fromAngle, toAngle, startRadius, endRadius) {
-  // Sample an arc with zero velocity at both ends of the move.
-  const steps = 96;
-  for (let step = 1; step <= steps; step++) {
-    const progress = step / steps;
-    const u = easyEase(progress);
-    keys.push({
-      t:start + duration * progress,
-      ...onRim(mix(fromAngle,toAngle,u)),
-      r:mix(startRadius,endRadius,u)
-    });
-  }
+// Integrate the smooth velocity ramp so each circle reaches the same cruising speed.
+function rampDistance(seconds) {
+  const u = seconds / rampTime;
+  return cruiseSpeed * rampTime * u*u*u*(1-u/2);
 }
 
-// Send the circles with farther to travel first, leaving the last one at the top.
-for (let slot = 7; slot > 0; slot--) {
-  const angle = fullTurn * slot / 8;
-  const spawn = .85 + (7-slot)*.16;
-  const depart = spawn + (slot === 7 ? .32 : .18);
-  const returnAt = 5.35 + (slot-1)*.118;
-  const returnDuration = .52 + (8-slot)*.11;
+function angleTraveled(seconds, target) {
+  const travelTime = target / cruiseSpeed + rampTime;
+  if (seconds <= 0 || target === 0) return 0;
+  if (seconds >= travelTime) return target;
+  if (seconds < rampTime) return rampDistance(seconds);
+  if (seconds > travelTime-rampTime) return target-rampDistance(travelTime-seconds);
+  return cruiseSpeed * (seconds-rampTime/2);
+}
+
+// Include every departure on the shared clock so motion starts on its exact beat.
+const spreadTimes = [...new Set([
+  ...departures.slice(1),
+  ...arrivals,
+  ...Array.from({length:127}, (_,i) => mix(firstDeparture,arrival,(i+1)/128)),
+  arrival
+])].sort((a,b) => a-b);
+
+for (let slot = 7; slot >= 0; slot--) {
+  const target = pitch * slot;
+  const depart = departures[7-slot];
+  const stackedOpacity = slot === 0 ? 1 : 0;
   const keys = [
-    {t:spawn, ...onRim(0), r:0},
-    {t:depart, r:48, ease:"smooth"}
+    {t:.64, ...onRim(0), r:0, opacity:stackedOpacity},
+    {t:.94, r:seedRadius, ease:"smooth"},
+    {t:firstDeparture, r:seedRadius}
   ];
-  travel(keys, depart, .56 + slot*.103, 0, angle, 48, 62);
-  keys.push({t:returnAt});
-  travel(keys, returnAt, returnDuration, angle, fullTurn, 62, 34);
-  keys.push({t:returnAt + returnDuration + .24, r:0, ease:"smooth"});
+
+  // The top outline represents the stack until the other outlines separate.
+  for (const t of spreadTimes) {
+    const angle = t === arrival ? target : angleTraveled(t-depart,target);
+    const growth = easyEase(Math.min(1,(t-firstDeparture)/.32));
+    const opacity = slot === 0 ? 1 : easyEase(Math.min(1,angle*ringRadius/seedRadius));
+    keys.push({t, ...onRim(angle), r:mix(seedRadius,satelliteRadius,growth), opacity});
+  }
+
+  if (slot === 0) {
+    keys.push({t:7.12}, {t:7.47, r:0, ease:"smooth"});
+  } else {
+    const returnAt = 5.35 + (slot-1)*.118;
+    const returnDuration = .52 + (8-slot)*.11;
+    keys.push({t:returnAt});
+    for (let step = 1; step <= 96; step++) {
+      const progress = step/96;
+      const u = easyEase(progress);
+      keys.push({
+        t:returnAt+returnDuration*progress,
+        ...onRim(mix(target,fullTurn,u)),
+        r:mix(satelliteRadius,34,u)
+      });
+    }
+    keys.push({t:returnAt+returnDuration+.24, r:0, ease:"smooth"});
+  }
   circle("satellite-" + slot, keys);
 }
-
-circle("satellite-0", [
-  {t:1.97, ...onRim(0), r:0},
-  {t:2.35, r:62, ease:"smooth"},
-  {t:7.12, r:62},
-  {t:7.47, r:0, ease:"smooth"}
-]);
 `;
 
 function sample(track, t) {
