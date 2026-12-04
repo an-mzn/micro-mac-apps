@@ -10,6 +10,7 @@ const view = {
   thickness:$('stroke-thickness').valueAsNumber, magnetism:$('fluid-magnetism').valueAsNumber
 };
 const limit = 64;
+const toolButtons = {v:'select', c:'draw', l:'line'};
 let shapes = [];
 const undoStack = [];
 const redoStack = [];
@@ -40,6 +41,7 @@ function visibleShapes() {
 
 function render() {
   renderStage?.(visibleShapes(), view);
+  canvas.classList.toggle('is-moving', !!gesture?.original && !!gesture.dragged);
   const overlay = $('selection');
   overlay.replaceChildren();
   if (mode === 'drawing' && selected && !gesture?.draft && !recorder) {
@@ -116,6 +118,7 @@ canvas.addEventListener('pointerdown', event => {
   const start = point(event);
   const before = snapshotDrawing();
   const target = hit(start) ?? null;
+  if (tool === 'select') selected = target;
   const original = target && target === selected ? {...target} : null;
   gesture = {start, before, target, original, clientX:event.clientX, clientY:event.clientY};
   canvas.setPointerCapture(event.pointerId);
@@ -157,7 +160,7 @@ function updateGesture(event) {
     } else {
       Object.assign(selected, translateShape(original, dx, dy));
     }
-  } else if (distance >= 3 && canAddShape()) {
+  } else if (tool !== 'select' && distance >= 3 && canAddShape()) {
     gesture.draft = tool === 'circle'
       ? {type:tool, ...start, opacity:1, r:Math.hypot(dx,dy)}
       : {type:tool, ...start, opacity:1, x2:start.x+dx, y2:start.y+dy};
@@ -186,7 +189,9 @@ canvas.addEventListener('pointerup', event => {
   render();
 });
 function cancelGesture() {
-  if (gesture?.original && selected) Object.assign(selected, gesture.original);
+  if (!gesture) return;
+  if (gesture.original && selected) Object.assign(selected, gesture.original);
+  selected = shapes[gesture.before.selection] ?? null;
   gesture = null;
   render();
 }
@@ -268,9 +273,9 @@ document.addEventListener('keydown', event => {
   } else if (['Backspace','Delete'].includes(event.key) && selected && mode === 'drawing') {
     event.preventDefault();
     removeSelected();
-  } else if ((key === 'c' || key === 'l') && !event.shiftKey && !gesture) {
+  } else if (Object.hasOwn(toolButtons, key) && !event.shiftKey && !gesture) {
     event.preventDefault();
-    if (!event.repeat) $(key === 'c' ? 'draw' : 'line').click();
+    if (!event.repeat) $(toolButtons[key]).click();
   } else if (event.code === 'Space' && mode === 'script' && !recordingScript &&
       !event.target.closest('button,summary,a')) {
     event.preventDefault();
@@ -287,12 +292,14 @@ function drawingMode() {
   render();
 }
 $('drawing').onclick = drawingMode;
-for (const [id, type] of [['draw','circle'],['line','line']]) {
+for (const [id, type] of [['select','select'],['draw','circle'],['line','line']]) {
   $(id).onclick = () => {
-    if (recordingScript) return;
+    if (recordingScript || gesture) return;
     tool = type;
-    $('draw').setAttribute('aria-pressed', String(type === 'circle'));
-    $('line').setAttribute('aria-pressed', String(type === 'line'));
+    canvas.dataset.tool = tool;
+    for (const button of Object.values(toolButtons)) {
+      $(button).setAttribute('aria-pressed', String(button === id));
+    }
     drawingMode();
     canvas.focus();
   };
@@ -466,7 +473,7 @@ function unlockRecording() {
   $('stop-recording').hidden = true;
   $('play').disabled = $('seek').disabled = $('drawing').disabled = mode !== 'script';
   $('run').disabled = runningScript;
-  $('draw').disabled = $('line').disabled = false;
+  $('select').disabled = $('draw').disabled = $('line').disabled = false;
   render();
 }
 $('record').onclick = $('stop-recording').onclick = () => {
@@ -503,7 +510,7 @@ $('record').onclick = $('stop-recording').onclick = () => {
       pause();
       time = 0;
       $('play').disabled = $('seek').disabled = $('drawing').disabled = true;
-      $('draw').disabled = $('line').disabled = true;
+      $('select').disabled = $('draw').disabled = $('line').disabled = true;
     }
     $('run').disabled = true;
     recorder.start();
@@ -525,5 +532,5 @@ try {
   render();
 } catch (error) {
   status(error.message);
-  for (const id of ['run','export','record','snapshot','snapshot-transparent','draw','line','canvas-width','canvas-height','background-color','stroke-color','stroke-thickness','fluid-magnetism']) $(id).disabled = true;
+  for (const id of ['run','export','record','snapshot','snapshot-transparent','select','draw','line','canvas-width','canvas-height','background-color','stroke-color','stroke-thickness','fluid-magnetism']) $(id).disabled = true;
 }

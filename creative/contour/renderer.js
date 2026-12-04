@@ -35,10 +35,13 @@ function createRenderer(canvas, limit) {
     float firstOpacity = 0.0;
     float secondOpacity = 0.0;
     vec3 firstColor = vec3(0.0);
-    vec3 secondColor = vec3(0.0);
     vec3 inkColor = vec3(0.0);
     float ink = 0.0;
     float edge = thickness * .5;
+    float colorRadius = magnetism * .65;
+    float colorRadiusSquared = max(colorRadius * colorRadius, .001);
+    vec3 colorSum = vec3(0.0);
+    float weightSum = 0.0;
     for (int i = 0; i < ${limit}; i++) {
       if (i >= count) break;
       vec4 g = geometry[i];
@@ -57,11 +60,16 @@ function createRenderer(canvas, limit) {
         ink = coverage;
         inkColor = s.rgb;
       }
+      // A smooth falloff in squared distance gives each stroke one continuous color field.
+      float falloff = max(1.0 - d * d / colorRadiusSquared, 0.0);
+      float weight = opacity * falloff * falloff;
+      colorSum += weight * s.rgb;
+      weightSum += weight;
       if (d < nearest) {
-        second = nearest; secondOpacity = firstOpacity; secondColor = firstColor;
+        second = nearest; secondOpacity = firstOpacity;
         nearest = d; firstOpacity = opacity; firstColor = s.rgb;
       } else if (d < second) {
-        second = d; secondOpacity = opacity; secondColor = s.rgb;
+        second = d; secondOpacity = opacity;
       }
     }
     // Both contours must be close for the blend to add material.
@@ -70,10 +78,9 @@ function createRenderer(canvas, limit) {
     float proximity = max(reach - (second - nearest), 0.0);
     float fused = nearest - proximity * proximity / max(4.0 * reach, .001);
     float junction = proximity > 0.0 ? strength * (1.0 - smoothstep(edge - .5, edge + .5, fused)) : 0.0;
-    float contribution = proximity / max(reach, .001) * secondOpacity / max(firstOpacity + secondOpacity, .001);
-    vec3 junctionColor = mix(firstColor, secondColor, contribution);
     float alpha = max(ink, junction);
-    vec3 foreground = mix(inkColor, junctionColor, junction / max(alpha, .001));
+    vec3 foreground = ink > 0.0 ? inkColor : firstColor;
+    if (magnetism > 0.0 && weightSum > .0001) foreground = colorSum / weightSum;
     color = background.a > .5
       ? vec4(mix(background.rgb, foreground, alpha), 1.0)
       : vec4(foreground, alpha);
