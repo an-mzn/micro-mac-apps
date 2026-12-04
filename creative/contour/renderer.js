@@ -25,6 +25,8 @@ function createRenderer(canvas, limit) {
   uniform vec2 size;
   uniform vec2 origin;
   uniform vec4 background;
+  uniform float thickness;
+  uniform float magnetism;
   out vec4 color;
   void main() {
     vec2 p = origin + vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
@@ -36,6 +38,7 @@ function createRenderer(canvas, limit) {
     vec3 secondColor = vec3(0.0);
     vec3 inkColor = vec3(0.0);
     float ink = 0.0;
+    float edge = thickness * .5;
     for (int i = 0; i < ${limit}; i++) {
       if (i >= count) break;
       vec4 g = geometry[i];
@@ -49,7 +52,7 @@ function createRenderer(canvas, limit) {
         d = length(delta - axis * clamp(dot(delta, axis) / max(dot(axis, axis), .001), 0.0, 1.0));
       }
       float opacity = abs(s.a);
-      float coverage = opacity * (1.0 - smoothstep(.35, 1.35, d));
+      float coverage = opacity * (1.0 - smoothstep(edge - .5, edge + .5, d));
       if (coverage > ink) {
         ink = coverage;
         inkColor = s.rgb;
@@ -63,10 +66,10 @@ function createRenderer(canvas, limit) {
     }
     // Both contours must be close for the blend to add material.
     float strength = min(firstOpacity, secondOpacity);
-    float reach = 30.0 * strength;
+    float reach = magnetism * strength;
     float proximity = max(reach - (second - nearest), 0.0);
     float fused = nearest - proximity * proximity / max(4.0 * reach, .001);
-    float junction = strength * (1.0 - smoothstep(.4, 1.5, fused));
+    float junction = proximity > 0.0 ? strength * (1.0 - smoothstep(edge - .5, edge + .5, fused)) : 0.0;
     float contribution = proximity / max(reach, .001) * secondOpacity / max(firstOpacity + secondOpacity, .001);
     vec3 junctionColor = mix(firstColor, secondColor, contribution);
     float alpha = max(ink, junction);
@@ -81,6 +84,8 @@ function createRenderer(canvas, limit) {
   const size = gl.getUniformLocation(program, 'size');
   const origin = gl.getUniformLocation(program, 'origin');
   const background = gl.getUniformLocation(program, 'background');
+  const thickness = gl.getUniformLocation(program, 'thickness');
+  const magnetism = gl.getUniformLocation(program, 'magnetism');
   const count = gl.getUniformLocation(program, 'count');
   const geometry = gl.getUniformLocation(program, 'geometry[0]');
   const style = gl.getUniformLocation(program, 'style[0]');
@@ -95,6 +100,8 @@ function createRenderer(canvas, limit) {
     gl.uniform2f(size, canvas.width, canvas.height);
     gl.uniform2f(origin, view.x, view.y);
     gl.uniform4f(background, ...rgb(view.background), Number(!view.transparent));
+    gl.uniform1f(thickness, view.thickness);
+    gl.uniform1f(magnetism, view.magnetism * .6);
     const visible = all.filter(shape => shape.opacity > 0 &&
       (shape.type === 'circle' ? shape.r > .25 : Math.hypot(shape.x2-shape.x, shape.y2-shape.y) > .25));
     visible.forEach((shape, i) => {

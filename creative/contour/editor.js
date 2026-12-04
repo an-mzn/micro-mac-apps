@@ -4,7 +4,11 @@ const $ = id => document.getElementById(id);
 const canvas = $('canvas');
 const referenceWidth = canvas.width;
 const referenceHeight = canvas.height;
-const view = {x:0, y:0, background:$('background-color').value, stroke:$('stroke-color').value};
+const dimensionInputs = [$('canvas-width'), $('canvas-height')];
+const view = {
+  x:0, y:0, background:$('background-color').value, stroke:$('stroke-color').value,
+  thickness:$('stroke-thickness').valueAsNumber, magnetism:$('fluid-magnetism').valueAsNumber
+};
 const limit = 64;
 let shapes = [];
 const undoStack = [];
@@ -41,7 +45,7 @@ function render() {
   if (mode === 'drawing' && selected && !gesture?.draft && !recorder) {
     const mark = document.createElementNS('http://www.w3.org/2000/svg', selected.type);
     const attrs = selected.type === 'circle'
-      ? {cx:selected.x, cy:selected.y, r:selected.r + 5}
+      ? {cx:selected.x, cy:selected.y, r:selected.r + Math.max(5, view.thickness / 2 + 2)}
       : {x1:selected.x, y1:selected.y, x2:selected.x2, y2:selected.y2};
     for (const [key, value] of Object.entries(attrs)) mark.setAttribute(key, value);
     mark.setAttribute('fill','none');
@@ -60,8 +64,7 @@ function render() {
   selectedColor.disabled = !canEdit || !selected;
   const color = canEdit ? selected?.color ?? view.stroke : view.stroke;
   if (selectedColor.value !== color) selectedColor.value = color;
-  $('aspect').disabled = !!recorder || !!gesture;
-  for (const control of $('canvas-size').elements) control.disabled = $('aspect').disabled;
+  for (const input of dimensionInputs) input.disabled = !!recorder || !!gesture;
 }
 
 function snapshotDrawing() {
@@ -100,7 +103,7 @@ function segmentDistance(shape, p) {
 }
 
 function hit(p) {
-  const tolerance = 7 * canvas.width / canvas.getBoundingClientRect().width;
+  const tolerance = Math.max(view.thickness / 2, 7 * canvas.width / canvas.getBoundingClientRect().width);
   const front = [...shapes].reverse();
   return front.find(shape => (shape.type === 'line' ? segmentDistance(shape,p) :
     Math.abs(Math.hypot(p.x-shape.x,p.y-shape.y)-shape.r)) <= tolerance)
@@ -366,30 +369,51 @@ function download(blob, extension, name = 'contour-' + new Date().toISOString().
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 function resizeCanvas(width, height) {
-  if (recorder || gesture) return;
-  canvas.width = width;
-  canvas.height = height;
+  if (recorder || gesture || (canvas.width === width && canvas.height === height)) return;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   view.x = (referenceWidth - width) / 2;
   view.y = (referenceHeight - height) / 2;
   $('selection').setAttribute('viewBox', [view.x, view.y, width, height].join(' '));
   const ratio = width / height;
   canvas.parentElement.style.setProperty('--ratio', ratio);
   canvas.parentElement.style.setProperty('--frame-width', 'calc(max(260px, 100dvh - 265px) * ' + ratio + ')');
-  $('resolution').textContent = width + ' × ' + height;
-  $('canvas-width').value = width;
-  $('canvas-height').value = height;
   render();
 }
 
-$('aspect').onchange = () => {
-  const preset = $('aspect').value;
-  $('canvas-size').hidden = preset !== 'custom';
-  if (preset !== 'custom') resizeCanvas(...preset.split('x').map(Number));
-};
-$('canvas-size').onsubmit = event => {
-  event.preventDefault();
-  resizeCanvas($('canvas-width').valueAsNumber, $('canvas-height').valueAsNumber);
-};
+for (const [index, input] of dimensionInputs.entries()) {
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('input', () => {
+    const value = Number(input.value);
+    const valid = /^\d{2,4}$/.test(input.value) && value >= 64 && value <= 2160;
+    if (!valid) {
+      input.setAttribute('aria-invalid', 'true');
+      return;
+    }
+    input.removeAttribute('aria-invalid');
+    if (index === 0) resizeCanvas(value, canvas.height);
+    else resizeCanvas(canvas.width, value);
+  });
+  input.addEventListener('blur', () => {
+    input.value = index === 0 ? canvas.width : canvas.height;
+    input.removeAttribute('aria-invalid');
+  });
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter') input.blur();
+  });
+}
+
+for (const [id, field, unit] of [
+  ['stroke-thickness','thickness',' px'], ['fluid-magnetism','magnetism','%']
+]) {
+  const control = $(id);
+  control.oninput = () => {
+    view[field] = control.valueAsNumber;
+    $(id + '-value').value = control.value + unit;
+    control.setAttribute('aria-valuetext', control.value + unit);
+    render();
+  };
+}
 for (const [id, field] of [['background-color','background'], ['stroke-color','stroke']]) {
   $(id).oninput = () => {
     view[field] = $(id).value;
@@ -502,5 +526,5 @@ try {
   render();
 } catch (error) {
   status(error.message);
-  for (const id of ['run','export','record','snapshot','snapshot-transparent','draw','line','aspect','background-color','stroke-color']) $(id).disabled = true;
+  for (const id of ['run','export','record','snapshot','snapshot-transparent','draw','line','canvas-width','canvas-height','background-color','stroke-color','stroke-thickness','fluid-magnetism']) $(id).disabled = true;
 }

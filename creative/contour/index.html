@@ -35,25 +35,24 @@
 </button>
 <button id="undo" disabled title="Undo (⌘Z / Ctrl+Z)" aria-keyshortcuts="Meta+Z Control+Z">Undo</button>
 <button id="redo" disabled title="Redo (⇧⌘Z / Ctrl+Y)" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y">Redo</button>
-<span class="resolution" id="resolution">720 × 900</span>
+<div class="resolution" role="group" aria-label="Canvas dimensions in pixels" title="Edit the canvas dimensions in pixels">
+<input id="canvas-width" type="text" inputmode="numeric" maxlength="4" value="720" aria-label="Canvas width in pixels" spellcheck="false">
+<span aria-hidden="true">×</span>
+<input id="canvas-height" type="text" inputmode="numeric" maxlength="4" value="900" aria-label="Canvas height in pixels" spellcheck="false">
 </div>
-<div class="canvas-settings" role="group" aria-label="Canvas size and colors">
-<label>Aspect <select id="aspect">
-<option value="720x900">4:5</option>
-<option value="900x900">1:1</option>
-<option value="900x1200">3:4</option>
-<option value="720x1280">9:16</option>
-<option value="1280x720">16:9</option>
-<option value="custom">Custom</option>
-</select></label>
-<form id="canvas-size" aria-label="Custom canvas size" hidden>
-<label>Width <input id="canvas-width" type="number" min="64" max="2160" value="720" required></label>
-<label>Height <input id="canvas-height" type="number" min="64" max="2160" value="900" required></label>
-<button type="submit">Apply</button>
-</form>
+</div>
+<div class="canvas-settings" role="group" aria-label="Canvas colors">
 <label>Canvas <input id="background-color" type="color" value="#101110"></label>
 <label>Strokes <input id="stroke-color" type="color" value="#f5f5ed"></label>
 <label>Selected <input id="selected-color" type="color" value="#f5f5ed" disabled></label>
+</div>
+<div class="canvas-settings fluid-controls" role="group" aria-label="Stroke and fluid settings">
+<label for="stroke-thickness">Thickness</label>
+<input id="stroke-thickness" type="range" min="0.5" max="16" step="0.1" value="1.7" aria-valuetext="1.7 px">
+<output id="stroke-thickness-value" for="stroke-thickness">1.7 px</output>
+<label for="fluid-magnetism">Fluid magnetism</label>
+<input id="fluid-magnetism" type="range" min="0" max="100" step="1" value="50" aria-valuetext="50%">
+<output id="fluid-magnetism-value" for="fluid-magnetism">50%</output>
 </div>
 <div class="stage"><div class="frame">
 <canvas id="canvas" width="720" height="900" tabindex="0" aria-label="Drawing canvas. Drag to draw. Click to select. Press Backspace to delete."></canvas>
