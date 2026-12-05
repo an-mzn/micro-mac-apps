@@ -114,9 +114,12 @@ function openingBead(frame) {
   // Carry the bead's growth into distribution without easing to a stop first.
   const growth = Math.max(0,(frame-growthStart)/(orbitStart-growthStart));
   const radius = 22*opening+19.4*growth*growth;
+  // Join the bead to the ring before the overlapping outlines add stack pressure.
+  const stackWeight = ease((radius-30)/11.4);
+  const magneticWeight = ease(radius/18)*(.4+.6*stackWeight);
   return {
     ...onRim(0,frame),
-    r:radius, opacity:1, fill:0, magneticWeight:ease((radius-30)/11.4)
+    r:radius, opacity:1, fill:0, stackWeight, magneticWeight
   };
 }
 
@@ -236,8 +239,8 @@ function validateChoreography(data, limit) {
     if (typeof id !== 'string' || !id.trim() || ids.has(id)) throw new Error('Each shape needs a unique text ID.');
     ids.add(id);
     if (!Array.isArray(keys) || !keys.length || keys.length > 2000) throw new Error(id + ' needs 1 to 2000 keyframes.');
-    const fields = type === 'circle' ? ['x','y','r','opacity','fill','magneticWeight','strokeScale'] : ['x','y','x2','y2','opacity'];
-    let previous = {t:-1, opacity:1, color:null, fill:0, magneticWeight:1, strokeScale:1};
+    const fields = type === 'circle' ? ['x','y','r','opacity','fill','magneticWeight','strokeScale','stackWeight'] : ['x','y','x2','y2','opacity'];
+    let previous = {t:-1, opacity:1, color:null, fill:0, magneticWeight:1, strokeScale:1, stackWeight:1};
     const frames = keys.map(key => {
       if (!key || typeof key !== 'object') throw new Error(id + ' has an invalid keyframe.');
       const frame = {...previous, ...key, t:key.t, ease:key.ease ?? 'linear'};
@@ -251,7 +254,8 @@ function validateChoreography(data, limit) {
       }
       if (!fields.every(field => Number.isFinite(frame[field]) && Math.abs(frame[field]) <= 100000)
         || frame.opacity < 0 || frame.opacity > 1 || (type === 'circle' && (frame.r < 0 || frame.fill < 0 || frame.fill > 1
-          || frame.magneticWeight < 0 || frame.magneticWeight > 1 || frame.strokeScale < 0 || frame.strokeScale > 1)))
+          || frame.magneticWeight < 0 || frame.magneticWeight > 1 || frame.strokeScale < 0 || frame.strokeScale > 1
+          || frame.stackWeight < 0 || frame.stackWeight > 1)))
         throw new Error(id + ' has invalid geometry or opacity.');
       if (frame.color !== null && (typeof frame.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(frame.color)))
         throw new Error(id + ' needs a six-digit hex color or null.');

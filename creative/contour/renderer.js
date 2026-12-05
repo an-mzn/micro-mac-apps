@@ -204,7 +204,7 @@ function createRenderer(canvas, limit) {
       if (shape.opacity <= 0 || (shape.type === 'circle' ? shape.r <= .25 :
         Math.hypot(shape.x2-shape.x, shape.y2-shape.y) <= .25)) continue;
       const key = shape.type === 'circle'
-        ? [shape.x,shape.y,shape.r,shape.fill ?? 0,shape.magneticWeight ?? 1,shape.strokeScale ?? 1,shape.opacity,shape.color ?? view.stroke].join()
+        ? [shape.x,shape.y,shape.r,shape.fill ?? 0,shape.magneticWeight ?? 1,shape.strokeScale ?? 1,shape.stackWeight ?? 1,shape.opacity,shape.color ?? view.stroke].join()
         : shape;
       const group = groups.get(key);
       if (group) group.count++;
@@ -255,7 +255,7 @@ function createRenderer(canvas, limit) {
         contactSupport = contacts * (1-smoothFalloff(shape.r,reach*2.43,reach*2.54));
         overlapPull = 1.1 * (1-Math.exp(-Math.max(0,overlapping-1.02))) * smoothFalloff(shape.r,reach*2.25,reach*2.45);
       }
-      crowdWeights.set([stackPull,overlapPull,contactSupport,magneticWeight],offset);
+      crowdWeights.set([stackPull * (shape.stackWeight ?? 1),overlapPull,contactSupport,magneticWeight],offset);
       widths[i] = shape.strokeScale ?? 1;
       styles.set([...rgb(shape.color ?? view.stroke), shape.type === 'line' ? -shape.opacity : shape.opacity], offset);
     });
