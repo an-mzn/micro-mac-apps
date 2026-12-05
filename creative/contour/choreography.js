@@ -58,11 +58,14 @@ const rimRadii = Array.from({length:orbitEnd+1}, (_,frame) =>
   (ringRadii[frame] ?? 214)+.47*settledWeight(frame)+spreadRimCorrection(frame));
 circle("ring", withReturn(rimRadii.map((r,frame) => ({t:frame/fps, ...center, r}))));
 
-function onRim(degrees, frame) {
+function rimRadiusAt(frame) {
   const firstFrame = Math.floor(frame);
   const nextFrame = Math.ceil(frame);
-  const radius = rimRadii[firstFrame]+(rimRadii[nextFrame]-rimRadii[firstFrame])*(frame-firstFrame);
-  return {orbit:{...center, radius, angle:degrees*Math.PI/180}};
+  return rimRadii[firstFrame]+(rimRadii[nextFrame]-rimRadii[firstFrame])*(frame-firstFrame);
+}
+
+function onRim(degrees, frame) {
+  return {orbit:{...center, radius:rimRadiusAt(frame), angle:degrees*Math.PI/180}};
 }
 
 function ease(value) {
@@ -71,15 +74,17 @@ function ease(value) {
 }
 
 function staggeredBead(slot, frame) {
-  const elapsed = frame/30-.484-slot*.003;
+  const elapsed = frame/fps-.484-slot*.003;
+  const rim = rimRadiusAt(frame);
   const align = (1-.88*ease((frame-24)/5))*(1-ease((frame-36)/5));
   const xOffset = (slot%4-1.5)*.6*align;
-  // Overlap two increasing ease curves so the bead grows continuously.
+  // The bead emerges as the ring expands and folds back into it on return.
+  const opening = ease((rim-148-slot*.7)/59);
   const u = Math.max(0,Math.min(1,elapsed/.88));
   const expansion = u*u*(6-u*(8-3*u));
-  const radius = 22*ease(elapsed/.15)+19.4*expansion;
+  const radius = 22*opening+19.4*expansion;
   return {
-    ...onRim(Math.asin(xOffset/rimRadii[frame])*180/Math.PI,frame),
+    ...onRim(Math.asin(xOffset/rim)*180/Math.PI,frame),
     r:radius, opacity:1, fill:0
   };
 }
@@ -135,7 +140,10 @@ for (let slot=0; slot<8; slot++) {
   const keys = [];
   for (let frame=0; frame<=orbitEnd; frame++) {
     if (frame < orbitStart) {
-      keys.push({t:frame/fps,...staggeredBead(slot,frame)});
+      for (let step=0;step<orbitSamplesPerFrame;step++) {
+        const sampleFrame = frame+step/orbitSamplesPerFrame;
+        keys.push({t:sampleFrame/fps,...staggeredBead(slot,sampleFrame)});
+      }
       continue;
     }
     if (frame < orbitSettle) {
