@@ -1,6 +1,7 @@
 'use strict';
 
-const example = `// Contour's ring study, mapped from a 30 fps reference.
+const exampleName = 'Satellites';
+const example = `// ${exampleName}, a ring study mapped from a 30 fps reference.
 const fps = 30;
 const center = {x:360, y:450};
 const ringRadii = [

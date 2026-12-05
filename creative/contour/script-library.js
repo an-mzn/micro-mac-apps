@@ -9,7 +9,7 @@
   const dialog = $('save-script-dialog');
   const nameInput = $('script-name');
   const errorMessage = $('save-script-error');
-  let currentName = '';
+  let currentName = exampleName;
   let baseline = editor.value;
 
   function readLibrary() {
