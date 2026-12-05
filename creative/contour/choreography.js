@@ -32,6 +32,7 @@ const pauseFrames = 9;
 const turnFrame = orbitEnd+pauseFrames;
 const recollectionTime = 7.22;
 const closingDuration = .68;
+const beadClosingDuration = .28;
 duration(recollectionTime+closingDuration+1/fps);
 
 function returnTime(time) {
@@ -53,13 +54,16 @@ function ringEase(progress) {
 
 function withReturn(outbound) {
   const hold = {...outbound.at(-1), t:turnFrame/fps};
+  const contactRadius = outbound.find(key => key.t === orbitStart/fps).r;
   const reversal = outbound.slice(0,-1).reverse().map(key => {
     const t = returnTime(key.t);
     if (t <= recollectionTime) return {...key, t};
     // Move the rim inward as the gathered satellites shrink.
     const u = Math.min(1,(t-recollectionTime)/closingDuration);
     const radius = releaseRadius+(restingRadius-releaseRadius)*ringEase(u);
-    return key.orbit ? {...key, t, orbit:{...key.orbit, radius}} : {...key, t, r:radius};
+    if (!key.orbit) return {...key, t, r:radius};
+    const beadProgress = Math.min(1,(t-recollectionTime)/beadClosingDuration);
+    return {...key, t, orbit:{...key.orbit, radius}, r:contactRadius*(1-ringEase(beadProgress))};
   });
   return [...outbound,hold,...reversal];
 }
