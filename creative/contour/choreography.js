@@ -51,10 +51,11 @@ const spread = [
 ];
 // Early peel-off fits [first angle, spacing, satellite radius].
 const peelFit = [
-  [3.53,2.65,43.71], [0,7,36],
-  [-.39,10.12,40.05], [1.04,11.54,51.11],
-  [.41,14.98,50.46], [.41,18.15,49.96],
-  [.9,21.07,54], [.94,24.07,55.15],
+  [1,0,43], [2,0,43],
+  [2.53,4.65,43.71], [-2,9,35],
+  [-2.39,12.12,39.05], [1.04,11.54,51.11],
+  [.41,14.98,49.46], [.41,18.15,49.96],
+  [.9,21.07,53], [.94,24.07,54.15],
   [1.86,26.51,56.53], [2.02,28.87,57.35]
 ];
 const gather = [
@@ -79,7 +80,7 @@ circle("ring", rimRadii.map((r,frame) => ({t:frame/fps, ...center, r})));
 // outline radius, and opacity. The trailing outline is absorbed
 // before a second outline forms the compact collar around the returning bead.
 const trailingOverlap = [
-  [26,41,.29], [13.6,33.5,1], [12.5,50,.03], [10.5,51,.18]
+  [26,41,.29], [15.95,34.13,1], [12.44,52,.01], [10.24,51.87,.15]
 ];
 const closingCollar = [
   [4.5,44,1], [4.05,44,1], [3.65,42.9,1],
@@ -137,7 +138,7 @@ for (let slot=0; slot<8; slot++) {
     if (frame < 63) {
       // The unreleased circles share the trailing contour. Begin each move
       // from there rather than holding a second, offset stack.
-      const [start,spacing,radius] = peelFit[frame-48] ?? [first,gap,r];
+      const [start,spacing,radius] = peelFit[frame-46] ?? [first,gap,r];
       const index = slot < count ? slot : 0;
       const angle = start+index*spacing;
       keys.push({t:frame/fps,...onRim(angle,frame),r:radius,opacity:1,fill:0});
