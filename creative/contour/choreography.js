@@ -65,7 +65,9 @@ function withReturn(outbound) {
     const beadProgress = Math.min(1,(t-recollectionTime)/beadClosingDuration);
     // Match the incoming shrink rate at contact, then taper to zero on the rim.
     const shrink = ease(beadProgress)+.28*beadProgress*(1-beadProgress)**2;
-    return {...key, t, orbit:{...key.orbit, radius, angle:0}, r:contactRadius*(1-shrink)};
+    // Reduce stack pressure as the bead gets small enough for the strokes to merge.
+    const opacity = (1-beadProgress)**3;
+    return {...key, t, orbit:{...key.orbit, radius, angle:0}, r:contactRadius*(1-shrink), opacity};
   });
   return [...outbound,hold,...reversal];
 }
