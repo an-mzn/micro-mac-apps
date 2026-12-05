@@ -63,7 +63,9 @@ function withReturn(outbound) {
     const radius = releaseRadius+(restingRadius-releaseRadius)*ringEase(u);
     if (!key.orbit) return {...key, t, r:radius};
     const beadProgress = Math.min(1,(t-recollectionTime)/beadClosingDuration);
-    return {...key, t, orbit:{...key.orbit, radius}, r:contactRadius*(1-ringEase(beadProgress))};
+    // Match the incoming shrink rate at contact, then taper to zero on the rim.
+    const shrink = ease(beadProgress)+.28*beadProgress*(1-beadProgress)**2;
+    return {...key, t, orbit:{...key.orbit, radius, angle:0}, r:contactRadius*(1-shrink)};
   });
   return [...outbound,hold,...reversal];
 }
