@@ -30,10 +30,9 @@ const turnEaseFrames = 6;
 const turnEaseStart = orbitEnd-turnEaseFrames;
 const pauseFrames = 9;
 const turnFrame = orbitEnd+pauseFrames;
-const lastFrame = turnFrame+orbitEnd;
 const recollectionTime = 7.22;
-const closingDuration = lastFrame/fps-recollectionTime;
-duration((lastFrame+1)/fps);
+const closingDuration = .68;
+duration(recollectionTime+closingDuration+1/fps);
 
 function returnTime(time) {
   const frame = time*fps;
@@ -47,9 +46,9 @@ function returnTime(time) {
   return recollectionTime+closingDuration*(1-remaining)*(1-advance);
 }
 
-function ringEase(progress, rate) {
-  const endSlope = rate*Math.exp(-rate);
-  return (Math.expm1(-rate*progress)+endSlope*progress)/(Math.expm1(-rate)+endSlope);
+function ringEase(progress) {
+  const endSlope = 3*Math.exp(-3);
+  return (Math.expm1(-3*progress)+endSlope*progress)/(Math.expm1(-3)+endSlope);
 }
 
 function withReturn(outbound) {
@@ -59,7 +58,7 @@ function withReturn(outbound) {
     if (t <= recollectionTime) return {...key, t};
     // Move the rim inward as the gathered satellites shrink.
     const u = Math.min(1,(t-recollectionTime)/closingDuration);
-    const radius = releaseRadius+(restingRadius-releaseRadius)*ringEase(u,5.5);
+    const radius = releaseRadius+(restingRadius-releaseRadius)*ringEase(u);
     return key.orbit ? {...key, t, orbit:{...key.orbit, radius}} : {...key, t, r:radius};
   });
   return [...outbound,hold,...reversal];
@@ -75,7 +74,7 @@ function spreadRimCorrection(frame) {
 }
 
 const rimRadii = Array.from({length:orbitEnd+1}, (_,frame) => {
-  if (frame <= orbitStart) return restingRadius+(releaseRadius-restingRadius)*ringEase(frame/orbitStart,3);
+  if (frame <= orbitStart) return restingRadius+(releaseRadius-restingRadius)*ringEase(frame/orbitStart);
   return 214+.47*settledWeight(frame)+spreadRimCorrection(frame);
 });
 circle("ring", withReturn(rimRadii.map((r,frame) => ({t:frame/fps, ...center, r}))));
