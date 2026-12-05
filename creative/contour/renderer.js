@@ -28,6 +28,7 @@ function createRenderer(canvas, limit) {
   uniform int count;
   uniform vec4 geometry[${limit}];
   uniform vec4 style[${limit}];
+  uniform float strokeScales[${limit}];
   uniform vec4 crowding[${limit}];
   uniform vec2 size;
   uniform vec2 origin;
@@ -101,7 +102,8 @@ function createRenderer(canvas, limit) {
       }
       float opacity = abs(s.a);
       if (hasTranslucentStrokes || needsPairwiseJoins) strokeDistances[i] = d;
-      float coverage = opacity * max(fillCoverage, 1.0 - smoothstep(edge - feather, edge + feather, d));
+      float strokeScale = max(strokeScales[i], 0.001);
+      float coverage = opacity * max(fillCoverage, 1.0 - smoothstep(edge - feather, edge + feather, d / strokeScale));
       if (coverage > ink) {
         ink = coverage;
         inkColor = s.rgb;
@@ -178,6 +180,8 @@ function createRenderer(canvas, limit) {
   const geometry = gl.getUniformLocation(program, 'geometry[0]');
   const style = gl.getUniformLocation(program, 'style[0]');
   const crowding = gl.getUniformLocation(program, 'crowding[0]');
+  const strokeScales = gl.getUniformLocation(program, 'strokeScales[0]');
+  const widths = new Float32Array(limit);
   const crowdWeights = new Float32Array(limit * 4);
   const coords = new Float32Array(limit * 4);
   const styles = new Float32Array(limit * 4);
@@ -200,7 +204,7 @@ function createRenderer(canvas, limit) {
       if (shape.opacity <= 0 || (shape.type === 'circle' ? shape.r <= .25 :
         Math.hypot(shape.x2-shape.x, shape.y2-shape.y) <= .25)) continue;
       const key = shape.type === 'circle'
-        ? [shape.x,shape.y,shape.r,shape.fill ?? 0,shape.magneticWeight ?? 1,shape.opacity,shape.color ?? view.stroke].join()
+        ? [shape.x,shape.y,shape.r,shape.fill ?? 0,shape.magneticWeight ?? 1,shape.strokeScale ?? 1,shape.opacity,shape.color ?? view.stroke].join()
         : shape;
       const group = groups.get(key);
       if (group) group.count++;
@@ -252,6 +256,7 @@ function createRenderer(canvas, limit) {
         overlapPull = 1.1 * (1-Math.exp(-Math.max(0,overlapping-1.02))) * smoothFalloff(shape.r,reach*2.25,reach*2.45);
       }
       crowdWeights.set([stackPull,overlapPull,contactSupport,magneticWeight],offset);
+      widths[i] = shape.strokeScale ?? 1;
       styles.set([...rgb(shape.color ?? view.stroke), shape.type === 'line' ? -shape.opacity : shape.opacity], offset);
     });
     gl.uniform1i(needsPairwiseJoins, Number(pairwiseJoins));
@@ -259,6 +264,7 @@ function createRenderer(canvas, limit) {
     gl.uniform4fv(geometry, coords);
     gl.uniform4fv(style, styles);
     gl.uniform4fv(crowding, crowdWeights);
+    gl.uniform1fv(strokeScales, widths);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 }
