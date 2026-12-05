@@ -80,7 +80,12 @@ circle("ring", rimRadii.map((r,frame) => ({t:frame/fps, ...center, r})));
 // outline radius, and opacity. The trailing outline is absorbed
 // before a second outline forms the compact collar around the returning bead.
 const trailingOverlap = [
-  [26,41,.29], [15.95,34.13,1], [12.44,52,.01], [10.24,51.87,.15]
+  [26,41,.29], [15.95,34.13,1]
+];
+// The last three visible outlines contract along the rim before the collar.
+const collectionFit = [
+  [[15.383,43.357], [28.552,36.608], [41.167,44.514]],
+  [[13.599,41.329], [23.807,42.205], [38.326,38.104]]
 ];
 const closingCollar = [
   [4,44,1], [4,44,1], [3.65,42.9,1],
@@ -170,6 +175,8 @@ for (let slot=0; slot<8; slot++) {
       outlineRadius = radius;
       opacity = strength;
     }
+    const fitted = collectionFit[frame-189]?.[slot];
+    if (fitted) [angle,outlineRadius] = fitted;
     const correction = closingSizeFit[frame-193] ?? 0;
     if (frame===193 && (slot===0 || overlap)) angle += 1;
     keys.push({

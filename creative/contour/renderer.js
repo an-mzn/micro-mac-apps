@@ -35,13 +35,21 @@ function createRenderer(canvas, limit) {
   uniform float feather;
   uniform float magnetism;
   uniform bool inverted;
+  uniform bool hasTranslucentStrokes;
   out vec4 color;
+
+  float joinCoverage(float first, float second, float reach, float opacity) {
+    float proximity = reach - (second - first);
+    if (proximity <= 0.0) return 0.0;
+    float fused = first - proximity * proximity / max(4.0 * reach, .001);
+    float edge = thickness * .5;
+    return opacity * (1.0 - smoothstep(edge - feather, edge + feather, fused));
+  }
   void main() {
     vec2 p = origin + vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
     float nearest = 10000.0;
     float second = 10000.0;
-    float firstOpacity = 0.0;
-    float secondOpacity = 0.0;
+    float strokeDistances[${limit}];
     float stackPull = 0.0;
     float overlapEnvelope = 0.0;
     float overlapPull = 0.0;
@@ -78,6 +86,7 @@ function createRenderer(canvas, limit) {
         d = length(delta - axis * clamp(dot(delta, axis) / max(dot(axis, axis), .001), 0.0, 1.0));
       }
       float opacity = abs(s.a);
+      if (hasTranslucentStrokes) strokeDistances[i] = d;
       float coverage = opacity * max(fillCoverage, 1.0 - smoothstep(edge - feather, edge + feather, d));
       if (coverage > ink) {
         ink = coverage;
@@ -88,21 +97,26 @@ function createRenderer(canvas, limit) {
       colorSum += weight * s.rgb;
       weightSum += weight;
       if (d < nearest) {
-        second = nearest; secondOpacity = firstOpacity;
-        nearest = d; firstOpacity = opacity; firstColor = s.rgb;
+        second = nearest;
+        nearest = d; firstColor = s.rgb;
       } else if (d < second) {
-        second = d; secondOpacity = opacity;
+        second = d;
       }
     }
-    // Both contours must be close for the blend to add material.
-    float strength = min(firstOpacity, secondOpacity);
-    // The shared reach is a continuous field. The nearest pair can change
-    // without switching between different liquid surface rules at that pixel.
-    float reach = magnetism * strength * (1.0 + stackPull + overlapPull * overlapEnvelope);
-    float proximity = max(reach - (second - nearest), 0.0);
-    float fused = nearest - proximity * proximity / max(4.0 * reach, .001);
-    float junction = strength * (1.0 - smoothstep(edge - feather, edge + feather, fused));
-    if (proximity <= 0.0) junction = 0.0;
+    float reach = magnetism * (1.0 + stackPull + overlapPull * overlapEnvelope);
+    float junction = joinCoverage(nearest, second, reach, 1.0);
+    if (hasTranslucentStrokes) {
+      float previous = 10000.0;
+      junction = 0.0;
+      // Strokes arrive in descending opacity. Each can join the closest
+      // earlier stroke without interrupting joins at higher opacity.
+      for (int i = 0; i < count; i++) {
+        float d = strokeDistances[i];
+        float opacity = abs(style[i].a);
+        junction = max(junction, joinCoverage(min(previous,d), max(previous,d), reach * opacity, opacity));
+        previous = min(previous,d);
+      }
+    }
     float alpha = max(ink, junction);
     vec3 foreground = ink > 0.0 ? inkColor : firstColor;
     if (magnetism > 0.0 && weightSum > .0001) foreground = colorSum / weightSum;
@@ -121,6 +135,7 @@ function createRenderer(canvas, limit) {
   const feather = gl.getUniformLocation(program, 'feather');
   const magnetism = gl.getUniformLocation(program, 'magnetism');
   const inverted = gl.getUniformLocation(program, 'inverted');
+  const hasTranslucentStrokes = gl.getUniformLocation(program, 'hasTranslucentStrokes');
   const count = gl.getUniformLocation(program, 'count');
   const geometry = gl.getUniformLocation(program, 'geometry[0]');
   const style = gl.getUniformLocation(program, 'style[0]');
@@ -153,6 +168,9 @@ function createRenderer(canvas, limit) {
       else groups.set(key,{shape,count:1});
     }
     const visible = [...groups.values()];
+    const translucent = view.magnetism > 0 && visible.some(({shape}) => shape.opacity < 1);
+    if (translucent) visible.sort((a,b) => b.shape.opacity-a.shape.opacity);
+    gl.uniform1i(hasTranslucentStrokes, Number(translucent));
     visible.forEach(({shape,count}, i) => {
       const offset = 4 * i;
       coords.set([shape.x, shape.y, shape.type === 'circle' ? shape.r : shape.x2, shape.type === 'circle' ? shape.fill ?? 0 : shape.y2], offset);
