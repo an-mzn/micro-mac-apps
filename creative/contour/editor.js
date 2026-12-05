@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 const canvas = $('canvas');
 const referenceWidth = canvas.width;
 const referenceHeight = canvas.height;
+const scriptPixelScale = 2;
 const dimensionInputs = [$('canvas-width'), $('canvas-height')];
 const view = {
   x:0, y:0, width:referenceWidth, height:referenceHeight, inverted:false,
@@ -43,7 +44,7 @@ function paletteColor(hex) {
 
 function currentPalette() {
   if (mode !== 'script') return view;
-  const palette = {...view, pixelScale:2};
+  const palette = {...view, pixelScale:scriptPixelScale};
   if (!referenceDemo) return palette;
   return {
     ...palette,
@@ -101,7 +102,13 @@ function render() {
   selectedColor.disabled = !canEdit || !selection.size;
   const color = paletteColor(canEdit ? selection.values().next().value?.color ?? view.stroke : view.stroke);
   if (selectedColor.value !== color) selectedColor.value = color;
-  for (const input of dimensionInputs) input.disabled = !!recorder || !!gesture;
+  for (const [index, input] of dimensionInputs.entries()) {
+    input.disabled = !!recorder || !!gesture;
+    if (input !== document.activeElement) {
+      input.value = index === 0 ? canvas.width : canvas.height;
+      input.removeAttribute('aria-invalid');
+    }
+  }
 }
 
 function snapshotDrawing() {
@@ -508,8 +515,9 @@ function resizeCanvas(width, height) {
 for (const [index, input] of dimensionInputs.entries()) {
   input.addEventListener('focus', () => input.select());
   input.addEventListener('input', () => {
-    const value = Number(input.value);
-    const valid = /^\d{2,4}$/.test(input.value) && value >= 64 && value <= 2160;
+    const scale = mode === 'script' ? scriptPixelScale : 1;
+    const value = Number(input.value) / scale;
+    const valid = /^\d{2,4}$/.test(input.value) && Number.isInteger(value) && value >= 64 && value <= 2160;
     if (!valid) {
       input.setAttribute('aria-invalid', 'true');
       return;
@@ -519,7 +527,7 @@ for (const [index, input] of dimensionInputs.entries()) {
     else resizeCanvas(view.width, value);
   });
   input.addEventListener('blur', () => {
-    input.value = index === 0 ? view.width : view.height;
+    input.value = index === 0 ? canvas.width : canvas.height;
     input.removeAttribute('aria-invalid');
   });
   input.addEventListener('keydown', event => {
