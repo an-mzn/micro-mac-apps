@@ -9,6 +9,7 @@ function createRenderer(canvas, limit) {
   const gl = canvas.getContext('webgl2', {preserveDrawingBuffer:true, alpha:true, premultipliedAlpha:false, antialias:false});
   if (!gl) throw new Error('WebGL 2 is required. Open this file in a browser with hardware acceleration enabled.');
   const program = gl.createProgram();
+  const coincidenceRange = 5;
   function attach(type, source) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
@@ -36,6 +37,7 @@ function createRenderer(canvas, limit) {
   uniform float magnetism;
   uniform bool inverted;
   uniform bool hasTranslucentStrokes;
+  uniform bool hasNearlyCoincidentCircles;
   out vec4 color;
 
   float joinCoverage(float first, float second, float reach, float opacity) {
@@ -52,6 +54,7 @@ function createRenderer(canvas, limit) {
     float strokeDistances[${limit}];
     float stackPull = 0.0;
     float overlapEnvelope = 0.0;
+    float enclosingInterior = 0.0;
     float overlapPull = 0.0;
     vec3 firstColor = vec3(0.0);
     vec3 inkColor = vec3(0.0);
@@ -75,7 +78,9 @@ function createRenderer(canvas, limit) {
         fillCoverage = g.w * (1.0 - smoothstep(-feather, feather, signedDistance));
         float scale = max(magnetism, .001);
         float surfaceInfluence = 1.0 - smoothstep(scale, 3.0 * scale, d);
-        float interior = 1.0 - smoothstep(-3.0, 5.0, signedDistance);
+        float interior = 1.0 - smoothstep(-7.0, 0.5, signedDistance);
+        enclosingInterior = max(enclosingInterior, smoothstep(4.0,8.0,g.z/scale)
+          * (1.0 - smoothstep(-12.0,2.0,signedDistance)) * surfaceInfluence * s.a);
         vec2 pull = crowding[i];
         stackPull = max(stackPull, pull.x * interior * surfaceInfluence * s.a);
         overlapPull = max(overlapPull, pull.y * surfaceInfluence * s.a);
@@ -86,7 +91,7 @@ function createRenderer(canvas, limit) {
         d = length(delta - axis * clamp(dot(delta, axis) / max(dot(axis, axis), .001), 0.0, 1.0));
       }
       float opacity = abs(s.a);
-      if (hasTranslucentStrokes) strokeDistances[i] = d;
+      if (hasTranslucentStrokes || hasNearlyCoincidentCircles) strokeDistances[i] = d;
       float coverage = opacity * max(fillCoverage, 1.0 - smoothstep(edge - feather, edge + feather, d));
       if (coverage > ink) {
         ink = coverage;
@@ -103,9 +108,29 @@ function createRenderer(canvas, limit) {
         second = d;
       }
     }
+    // A larger intersecting circle increases the pull on its interior side.
+    stackPull *= 1.0 + 1.7 * enclosingInterior;
     float reach = magnetism * (1.0 + stackPull + overlapPull * overlapEnvelope);
     float junction = joinCoverage(nearest, second, reach, 1.0);
-    if (hasTranslucentStrokes) {
+    if (hasNearlyCoincidentCircles && junction > ink) {
+      junction = 0.0;
+      // Near-identical outlines retain a single silhouette as they align.
+      // Their accumulated interior pull still behaves like a stack.
+      for (int i = 1; i < count; i++) {
+        float d = strokeDistances[i];
+        for (int j = 0; j < i; j++) {
+          float neighbour = strokeDistances[j];
+          float baseline = 1.0;
+          if (style[i].a > 0.0 && style[j].a > 0.0) {
+            vec3 delta = geometry[i].xyz - geometry[j].xyz;
+            baseline = smoothstep(0.0, ${coincidenceRange.toFixed(1)}, length(delta.xy) + abs(delta.z));
+          }
+          float opacity = min(abs(style[i].a), abs(style[j].a));
+          float pairReach = magnetism * opacity * (baseline + stackPull + overlapPull * overlapEnvelope);
+          junction = max(junction, joinCoverage(min(d,neighbour), max(d,neighbour), pairReach, opacity));
+        }
+      }
+    } else if (hasTranslucentStrokes && junction > ink) {
       float previous = 10000.0;
       junction = 0.0;
       // Strokes arrive in descending opacity. Each can join the closest
@@ -136,6 +161,7 @@ function createRenderer(canvas, limit) {
   const magnetism = gl.getUniformLocation(program, 'magnetism');
   const inverted = gl.getUniformLocation(program, 'inverted');
   const hasTranslucentStrokes = gl.getUniformLocation(program, 'hasTranslucentStrokes');
+  const hasNearlyCoincidentCircles = gl.getUniformLocation(program, 'hasNearlyCoincidentCircles');
   const count = gl.getUniformLocation(program, 'count');
   const geometry = gl.getUniformLocation(program, 'geometry[0]');
   const style = gl.getUniformLocation(program, 'style[0]');
@@ -171,6 +197,7 @@ function createRenderer(canvas, limit) {
     const translucent = view.magnetism > 0 && visible.some(({shape}) => shape.opacity < 1);
     if (translucent) visible.sort((a,b) => b.shape.opacity-a.shape.opacity);
     gl.uniform1i(hasTranslucentStrokes, Number(translucent));
+    let nearlyCoincident = false;
     visible.forEach(({shape,count}, i) => {
       const offset = 4 * i;
       coords.set([shape.x, shape.y, shape.type === 'circle' ? shape.r : shape.x2, shape.type === 'circle' ? shape.fill ?? 0 : shape.y2], offset);
@@ -184,6 +211,7 @@ function createRenderer(canvas, limit) {
           if (neighbour === shape || neighbour.type !== 'circle') continue;
           const distance = Math.hypot(shape.x-neighbour.x, shape.y-neighbour.y);
           const radiusDifference = Math.abs(shape.r-neighbour.r);
+          nearlyCoincident ||= distance + radiusDifference < coincidenceRange;
           const similarity = smoothFalloff(radiusDifference,reach*.35,reach);
           stacked += other.count * neighbour.opacity * smoothFalloff(distance+radiusDifference,0,range);
           overlapping += neighbour.opacity * similarity * (1-smoothFalloff(distance,0,reach*.8))
@@ -196,6 +224,7 @@ function createRenderer(canvas, limit) {
       crowdWeights.set([stackPull,overlapPull],i*2);
       styles.set([...rgb(shape.color ?? view.stroke), shape.type === 'line' ? -shape.opacity : shape.opacity], offset);
     });
+    gl.uniform1i(hasNearlyCoincidentCircles, Number(nearlyCoincident));
     gl.uniform1i(count, visible.length);
     gl.uniform4fv(geometry, coords);
     gl.uniform4fv(style, styles);

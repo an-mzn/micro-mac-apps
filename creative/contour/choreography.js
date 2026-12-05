@@ -58,6 +58,15 @@ const peelFit = [
   [.9,21.07,53], [.94,24.07,54.15],
   [1.86,26.51,56.53], [2.02,28.87,57.35]
 ];
+// The occluded peel-off arcs vary in size as they join the next visible lobe.
+const peelOutlines = [
+  [[1.965,47.295],[4.568,30.554],[6.919,46.913]],
+  [[0.606,44.035],[11.01,44.898],[16.653,30.301]],
+  [[-2.265,38.21],[8.537,48.801],[20.726,39.972]],
+  [[0.464,49.682],[12.782,51.085],[24.009,51.032],[36.333,48.782]],
+  null,
+  [[0.348,51.508],[18.851,50.909],[36.868,51.548],[54.655,49.141],[74.031,51.056]]
+];
 const gather = [
   [45.0,45.0,63.0,8], [45.08,44.96,63.0,8], [44.62,44.77,63.0,8], [44.33,44.21,63.0,8], [43.71,43.37,62.0,8],
   [42.71,42.14,61.0,8], [41.5,40.5,60.0,7], [40.0,38.36,59.0,7], [38.0,35.86,57.0,7], [36.0,33.0,55.0,6],
@@ -109,14 +118,15 @@ function ease(value) {
 const openingFit = [
   -4.8, .4, -4.3, -5.2, -5.1,
   -5.1, -5.2, -5.4, 2.6, 1.2,
-  .3, -.4, -.6, -1.6, -3.8,
-  -4.1, -4.1, -3.8, -3.7, -3.7,
-  -3.6, -3.3, -2.6, -1.7, -.8
+  -.6, -1.5, -2.4, -3.1, -4.2,
+  -4.2, -3.9, -3.2, -2.6, -2.4,
+  -2.3, -2.1, -2, -1.4, -.8,
+  -.4, -.7, -.6
 ];
 
 function staggeredBead(slot, frame) {
   const elapsed = frame/30-.484-slot*.003;
-  const align = 1-ease((frame-31)/8);
+  const align = (1-.88*ease((frame-24)/5))*(1-ease((frame-36)/5));
   const xOffset = (slot%4-1.5)*.6*align;
   const radiusDelta = openingFit[frame-17] ?? 0;
   const radius = Math.max(0,27*ease(elapsed/.16)+15*ease((elapsed-.16)/.42)+radiusDelta);
@@ -147,9 +157,11 @@ for (let slot=0; slot<8; slot++) {
       // The unreleased circles share the trailing contour. Begin each move
       // from there rather than holding a second, offset stack.
       const [start,spacing,radius] = peelFit[frame-46] ?? [first,gap,r];
-      const index = slot < count ? slot : 0;
-      const angle = start+index*spacing;
-      keys.push({t:frame/fps,...onRim(angle,frame),r:radius,opacity:1,fill:0});
+      const outlines = peelOutlines[frame-48];
+      const index = slot < (outlines?.length ?? count) ? slot : 0;
+      const [angle, outlineRadius] = outlines?.[index]
+        ?? [start+index*spacing,radius];
+      keys.push({t:frame/fps,...onRim(angle,frame),r:outlineRadius,opacity:1,fill:0});
       continue;
     }
     const visible = slot<count;
