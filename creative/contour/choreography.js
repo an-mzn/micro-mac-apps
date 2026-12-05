@@ -2,6 +2,7 @@
 
 const exampleName = 'Satellites';
 const example = `// ${exampleName}, a ring study mapped from a 30 fps reference.
+// Every circle stays fully opaque. Satellites appear and disappear by changing radius only.
 const fps = 30;
 const center = {x:360, y:450};
 const restingRadius = 70.085;
@@ -65,9 +66,9 @@ function withReturn(outbound) {
     const beadProgress = Math.min(1,(t-recollectionTime)/beadClosingDuration);
     // Match the incoming shrink rate at contact, then taper to zero on the rim.
     const shrink = ease(beadProgress)+.28*beadProgress*(1-beadProgress)**2;
-    // Reduce stack pressure as the bead gets small enough for the strokes to merge.
-    const opacity = (1-beadProgress)**3;
-    return {...key, t, orbit:{...key.orbit, radius, angle:0}, r:contactRadius*(1-shrink), opacity};
+    // Reduce magnetic pull independently of the fully opaque outline.
+    const magneticWeight = (1-beadProgress)**3;
+    return {...key, t, orbit:{...key.orbit, radius, angle:0}, r:contactRadius*(1-shrink), magneticWeight};
   });
   return [...outbound,hold,...reversal];
 }
@@ -234,8 +235,8 @@ function validateChoreography(data, limit) {
     if (typeof id !== 'string' || !id.trim() || ids.has(id)) throw new Error('Each shape needs a unique text ID.');
     ids.add(id);
     if (!Array.isArray(keys) || !keys.length || keys.length > 2000) throw new Error(id + ' needs 1 to 2000 keyframes.');
-    const fields = type === 'circle' ? ['x','y','r','opacity','fill'] : ['x','y','x2','y2','opacity'];
-    let previous = {t:-1, opacity:1, color:null, fill:0};
+    const fields = type === 'circle' ? ['x','y','r','opacity','fill','magneticWeight'] : ['x','y','x2','y2','opacity'];
+    let previous = {t:-1, opacity:1, color:null, fill:0, magneticWeight:1};
     const frames = keys.map(key => {
       if (!key || typeof key !== 'object') throw new Error(id + ' has an invalid keyframe.');
       const frame = {...previous, ...key, t:key.t, ease:key.ease ?? 'linear'};
@@ -248,7 +249,8 @@ function validateChoreography(data, limit) {
         Object.assign(frame,orbitPosition(orbit));
       }
       if (!fields.every(field => Number.isFinite(frame[field]) && Math.abs(frame[field]) <= 100000)
-        || frame.opacity < 0 || frame.opacity > 1 || (type === 'circle' && (frame.r < 0 || frame.fill < 0 || frame.fill > 1)))
+        || frame.opacity < 0 || frame.opacity > 1 || (type === 'circle' && (frame.r < 0 || frame.fill < 0 || frame.fill > 1
+          || frame.magneticWeight < 0 || frame.magneticWeight > 1)))
         throw new Error(id + ' has invalid geometry or opacity.');
       if (frame.color !== null && (typeof frame.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(frame.color)))
         throw new Error(id + ' needs a six-digit hex color or null.');

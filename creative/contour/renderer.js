@@ -28,7 +28,7 @@ function createRenderer(canvas, limit) {
   uniform int count;
   uniform vec4 geometry[${limit}];
   uniform vec4 style[${limit}];
-  uniform vec3 crowding[${limit}];
+  uniform vec4 crowding[${limit}];
   uniform vec2 size;
   uniform vec2 origin;
   uniform vec4 background;
@@ -37,7 +37,7 @@ function createRenderer(canvas, limit) {
   uniform float magnetism;
   uniform bool inverted;
   uniform bool hasTranslucentStrokes;
-  uniform bool hasNearlyCoincidentCircles;
+  uniform bool needsPairwiseJoins;
   out vec4 color;
 
   float joinCoverage(float first, float second, float reach, float opacity) {
@@ -83,7 +83,7 @@ function createRenderer(canvas, limit) {
         float interior = 1.0 - smoothstep(-7.0, 0.5, signedDistance);
         enclosingInterior = max(enclosingInterior, smoothstep(4.0,8.0,g.z/scale)
           * (1.0 - smoothstep(-12.0,2.0,signedDistance)) * surfaceInfluence * s.a);
-        vec3 pull = crowding[i];
+        vec3 pull = crowding[i].xyz * crowding[i].w;
         if (pull.z > 0.0) {
           float depth = (1.0 - smoothstep(-2.5, 1.5, signedDistance)) * smoothstep(0.0,0.1,pull.z) * s.a;
           sharedInterior = max(sharedInterior,min(depth,deepestInterior));
@@ -99,7 +99,7 @@ function createRenderer(canvas, limit) {
         d = length(delta - axis * clamp(dot(delta, axis) / max(dot(axis, axis), .001), 0.0, 1.0));
       }
       float opacity = abs(s.a);
-      if (hasTranslucentStrokes || hasNearlyCoincidentCircles) strokeDistances[i] = d;
+      if (hasTranslucentStrokes || needsPairwiseJoins) strokeDistances[i] = d;
       float coverage = opacity * max(fillCoverage, 1.0 - smoothstep(edge - feather, edge + feather, d));
       if (coverage > ink) {
         ink = coverage;
@@ -122,7 +122,7 @@ function createRenderer(canvas, limit) {
     float liquidPull = stackPull + overlapPull + 3.5 * sharedInterior * contactSupport;
     float reach = magnetism * (1.0 + liquidPull);
     float junction = joinCoverage(nearest, second, reach, 1.0);
-    if (hasNearlyCoincidentCircles && junction > ink) {
+    if (needsPairwiseJoins && junction > ink) {
       junction = 0.0;
       // Near-identical outlines retain a single silhouette as they align.
       // Their accumulated interior pull still behaves like a stack.
@@ -136,7 +136,7 @@ function createRenderer(canvas, limit) {
             baseline = smoothstep(0.0, ${coincidenceRange.toFixed(1)}, length(delta.xy) + abs(delta.z));
           }
           float opacity = min(abs(style[i].a), abs(style[j].a));
-          float pairReach = magnetism * opacity * (baseline + liquidPull);
+          float pairReach = magnetism * opacity * min(crowding[i].w, crowding[j].w) * (baseline + liquidPull);
           junction = max(junction, joinCoverage(min(d,neighbour), max(d,neighbour), pairReach, opacity));
         }
       }
@@ -171,12 +171,12 @@ function createRenderer(canvas, limit) {
   const magnetism = gl.getUniformLocation(program, 'magnetism');
   const inverted = gl.getUniformLocation(program, 'inverted');
   const hasTranslucentStrokes = gl.getUniformLocation(program, 'hasTranslucentStrokes');
-  const hasNearlyCoincidentCircles = gl.getUniformLocation(program, 'hasNearlyCoincidentCircles');
+  const needsPairwiseJoins = gl.getUniformLocation(program, 'needsPairwiseJoins');
   const count = gl.getUniformLocation(program, 'count');
   const geometry = gl.getUniformLocation(program, 'geometry[0]');
   const style = gl.getUniformLocation(program, 'style[0]');
   const crowding = gl.getUniformLocation(program, 'crowding[0]');
-  const crowdWeights = new Float32Array(limit * 3);
+  const crowdWeights = new Float32Array(limit * 4);
   const coords = new Float32Array(limit * 4);
   const styles = new Float32Array(limit * 4);
   const rgb = hex => {
@@ -197,7 +197,7 @@ function createRenderer(canvas, limit) {
       if (shape.opacity <= 0 || (shape.type === 'circle' ? shape.r <= .25 :
         Math.hypot(shape.x2-shape.x, shape.y2-shape.y) <= .25)) continue;
       const key = shape.type === 'circle'
-        ? [shape.x,shape.y,shape.r,shape.fill ?? 0,shape.opacity,shape.color ?? view.stroke].join()
+        ? [shape.x,shape.y,shape.r,shape.fill ?? 0,shape.magneticWeight ?? 1,shape.opacity,shape.color ?? view.stroke].join()
         : shape;
       const group = groups.get(key);
       if (group) group.count++;
@@ -207,7 +207,7 @@ function createRenderer(canvas, limit) {
     const translucent = view.magnetism > 0 && visible.some(({shape}) => shape.opacity < 1);
     if (translucent) visible.sort((a,b) => b.shape.opacity-a.shape.opacity);
     gl.uniform1i(hasTranslucentStrokes, Number(translucent));
-    let nearlyCoincident = false;
+    let pairwiseJoins = false;
     // An aligned stack contributes one contour's worth of contact pressure.
     const contactWeights = visible.map(({shape}) => {
       if (shape.type !== 'circle' || view.magnetism <= 0) return 0;
@@ -221,6 +221,8 @@ function createRenderer(canvas, limit) {
     });
     visible.forEach(({shape,count}, i) => {
       const offset = 4 * i;
+      const magneticWeight = shape.magneticWeight ?? 1;
+      pairwiseJoins ||= magneticWeight < 1 && view.magnetism > 0;
       coords.set([shape.x, shape.y, shape.type === 'circle' ? shape.r : shape.x2, shape.type === 'circle' ? shape.fill ?? 0 : shape.y2], offset);
       let stackPull = 0, overlapPull = 0, contactSupport = 0;
       if (shape.type === 'circle' && view.magnetism > 0) {
@@ -232,7 +234,7 @@ function createRenderer(canvas, limit) {
           if (neighbour === shape || neighbour.type !== 'circle') continue;
           const distance = Math.hypot(shape.x-neighbour.x, shape.y-neighbour.y);
           const radiusDifference = Math.abs(shape.r-neighbour.r);
-          nearlyCoincident ||= distance + radiusDifference < coincidenceRange;
+          pairwiseJoins ||= distance + radiusDifference < coincidenceRange;
           const similarity = smoothFalloff(radiusDifference,reach*.35,reach);
           const penetration = (shape.r + neighbour.r - distance) / Math.min(shape.r,neighbour.r);
           contacts += contactWeights[j] * similarity * (1-smoothFalloff(penetration,.08,.48))
@@ -246,14 +248,14 @@ function createRenderer(canvas, limit) {
         contactSupport = contacts * (1-smoothFalloff(shape.r,reach*2.43,reach*2.54));
         overlapPull = 1.1 * (1-Math.exp(-Math.max(0,overlapping-1.02))) * smoothFalloff(shape.r,reach*2.25,reach*2.45);
       }
-      crowdWeights.set([stackPull,overlapPull,contactSupport],i*3);
+      crowdWeights.set([stackPull,overlapPull,contactSupport,magneticWeight],offset);
       styles.set([...rgb(shape.color ?? view.stroke), shape.type === 'line' ? -shape.opacity : shape.opacity], offset);
     });
-    gl.uniform1i(hasNearlyCoincidentCircles, Number(nearlyCoincident));
+    gl.uniform1i(needsPairwiseJoins, Number(pairwiseJoins));
     gl.uniform1i(count, visible.length);
     gl.uniform4fv(geometry, coords);
     gl.uniform4fv(style, styles);
-    gl.uniform3fv(crowding, crowdWeights);
+    gl.uniform4fv(crowding, crowdWeights);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 }
