@@ -29,7 +29,9 @@ const settledOrbit = [
   [44.643,44.997,63.012,8], [44.712,45.000,63.010,8], [44.770,45.001,63.011,8],
 ];
 const orbitEnd = orbitSettle+settledOrbit.length;
-const pauseFrames = 46;
+const turnEaseFrames = 6;
+const turnEaseStart = orbitEnd-turnEaseFrames;
+const pauseFrames = 9;
 const turnFrame = orbitEnd+pauseFrames;
 const lastFrame = turnFrame+orbitEnd;
 duration((lastFrame+1)/fps);
@@ -67,22 +69,14 @@ function ease(value) {
   return u*u*(3-2*u);
 }
 
-// Geometry corrections inferred from the bead silhouette at frames 17–38.
-const openingFit = [
-  -4.8, .4, -4.3, -5.2, -5.1,
-  -5.1, -5.2, -5.4, 2.6, 1.2,
-  -.6, -1.5, -2.4, -3.1, -4.2,
-  -4.2, -3.9, -3.2, -2.6, -2.4,
-  -2.3, -2.1, -2, -1.4, -.8,
-  -.4, -.7, -.6
-];
-
 function staggeredBead(slot, frame) {
   const elapsed = frame/30-.484-slot*.003;
   const align = (1-.88*ease((frame-24)/5))*(1-ease((frame-36)/5));
   const xOffset = (slot%4-1.5)*.6*align;
-  const radiusDelta = openingFit[frame-17] ?? 0;
-  const radius = Math.max(0,27*ease(elapsed/.16)+15*ease((elapsed-.16)/.42)+radiusDelta);
+  // Overlap two increasing ease curves so the bead grows continuously.
+  const u = Math.max(0,Math.min(1,elapsed/.88));
+  const expansion = u*u*(6-u*(8-3*u));
+  const radius = 22*ease(elapsed/.15)+19.4*expansion;
   return {
     ...onRim(Math.asin(xOffset/rimRadii[frame])*180/Math.PI,frame),
     r:radius, opacity:1, fill:0
@@ -121,6 +115,21 @@ function distribute(slot, frame) {
   return { ...onRim(angle,frame), r:radius, opacity:1, fill:0 };
 }
 
+function settledPose(slot, frame) {
+  const u = Math.max(0,(frame-turnEaseStart)/turnEaseFrames);
+  // Keep the incoming rate at the start of the turn and reduce it to
+  // zero at twelve o'clock, where the mirrored track takes over.
+  const sourceFrame = frame+turnEaseFrames*u*u*(1-u);
+  const firstFrame = Math.floor(sourceFrame);
+  const fraction = sourceFrame-firstFrame;
+  const atTop = [slotAngle,slotAngle,63];
+  const [heading,gap,radius] = settledOrbit[firstFrame-orbitSettle] ?? atTop;
+  const [nextHeading,nextGap,nextRadius] = settledOrbit[firstFrame+1-orbitSettle] ?? atTop;
+  const angle = heading+slot*gap+fraction*(nextHeading-heading+slot*(nextGap-gap));
+  const r = radius+fraction*(nextRadius-radius)-.12*settledWeight(frame);
+  return {...onRim(angle,frame),r,opacity:1,fill:0};
+}
+
 for (let slot=0; slot<8; slot++) {
   const keys = [];
   for (let frame=0; frame<=orbitEnd; frame++) {
@@ -135,10 +144,11 @@ for (let slot=0; slot<8; slot++) {
       }
       continue;
     }
-    const [first,gap,radius] = settledOrbit[frame-orbitSettle] ?? [45,45,63];
-    const angle = first+slot*gap;
-    const r = radius-.12*settledWeight(frame);
-    keys.push({t:frame/fps,...onRim(angle,frame),r,opacity:1,fill:0});
+    const samples = frame>=turnEaseStart && frame<orbitEnd ? orbitSamplesPerFrame : 1;
+    for (let step=0;step<samples;step++) {
+      const sampleFrame = frame+step/samples;
+      keys.push({t:sampleFrame/fps,...settledPose(slot,sampleFrame)});
+    }
   }
   circle("satellite-" + (slot+1),withReturn(keys));
 }
