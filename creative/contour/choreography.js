@@ -4,12 +4,8 @@ const exampleName = 'Satellites';
 const example = `// ${exampleName}, a ring study mapped from a 30 fps reference.
 const fps = 30;
 const center = {x:360, y:450};
-const ringRadii = [
-  70.085, 71.02, 74.188, 80.131, 89.323, 101.731, 116.363, 131.476, 145.592, 158.0, 168.62, 177.565,
-  185.047, 191.285, 196.465, 200.733, 204.209, 206.997, 209.181, 210.824, 211.985, 212.727, 213.082, 213.106,
-  213.123, 213.123, 213.124, 213.124, 213.124, 213.124, 213.123, 213.124, 213.124, 213.124, 213.124, 213.124,
-  213.124, 213.124, 213.233, 213.343, 213.452, 213.562, 213.672, 213.781, 213.891, 214.0, 214.0, 214.0,
-];
+const restingRadius = 70.085;
+const releaseRadius = 213.891;
 
 const orbitStart = 44;
 const orbitSettle = 78;
@@ -47,6 +43,11 @@ function returnTime(time) {
   return recollectionTime+framesIntoClosing*(1-advance)/fps;
 }
 
+function ringEase(progress) {
+  const endSlope = 3*Math.exp(-3);
+  return (Math.expm1(-3*progress)+endSlope*progress)/(Math.expm1(-3)+endSlope);
+}
+
 function withReturn(outbound) {
   const hold = {...outbound.at(-1), t:turnFrame/fps};
   const reversal = outbound.slice(0,-1).reverse().map(key => {
@@ -54,8 +55,7 @@ function withReturn(outbound) {
     if (t <= recollectionTime) return {...key, t};
     // Move the rim inward as the gathered satellites shrink.
     const u = Math.min(1,(t-recollectionTime)*fps/orbitStart);
-    const contraction = ease(u)+.65*u*(1-u)**2;
-    const radius = rimRadii[orbitStart]+(rimRadii[0]-rimRadii[orbitStart])*contraction;
+    const radius = releaseRadius+(restingRadius-releaseRadius)*ringEase(u);
     return key.orbit ? {...key, t, orbit:{...key.orbit, radius}} : {...key, t, r:radius};
   });
   return [...outbound,hold,...reversal];
@@ -70,8 +70,10 @@ function spreadRimCorrection(frame) {
   return .44 * ease((frame-62)/2) * (1-ease((frame-64)/17));
 }
 
-const rimRadii = Array.from({length:orbitEnd+1}, (_,frame) =>
-  (ringRadii[frame] ?? 214)+.47*settledWeight(frame)+spreadRimCorrection(frame));
+const rimRadii = Array.from({length:orbitEnd+1}, (_,frame) => {
+  if (frame <= orbitStart) return restingRadius+(releaseRadius-restingRadius)*ringEase(frame/orbitStart);
+  return 214+.47*settledWeight(frame)+spreadRimCorrection(frame);
+});
 circle("ring", withReturn(rimRadii.map((r,frame) => ({t:frame/fps, ...center, r}))));
 
 function rimRadiusAt(frame) {
