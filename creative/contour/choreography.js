@@ -49,6 +49,14 @@ const spread = [
   [44.12,45.07,63.0,8], [44.5,45.0,63.0,8], [44.54,45.01,63.0,8], [44.62,45.0,63.0,8], [44.62,45.02,63.0,8],
   [44.71,45.03,63.0,8],
 ];
+// Early peel-off fits [first angle, spacing, radius, radial offset, radial spread].
+const peelFit = [
+  [3.53,2.65,43.71,2.91,0], [0,7,36,8,0],
+  [-.39,10.12,40.05,6.34,0], [1.04,11.54,51.11,.24,.51],
+  [.41,14.98,50.46,0,0], [.41,18.15,49.96,2.62,0],
+  [.9,21.07,54,0,0], [.94,24.07,55.15,0,0],
+  [1.86,26.51,56.53,.56,0], [2.02,28.87,57.35,.61,0]
+];
 const gather = [
   [45.0,45.0,63.0,8], [45.08,44.96,63.0,8], [44.62,44.77,63.0,8], [44.33,44.21,63.0,8], [43.71,43.37,62.0,8],
   [42.71,42.14,61.0,8], [41.5,40.5,60.0,7], [40.0,38.36,59.0,7], [38.0,35.86,57.0,7], [36.0,33.0,55.0,6],
@@ -126,8 +134,11 @@ for (let slot=0; slot<8; slot++) {
     if (frame < 63) {
       // The unreleased circles share the trailing contour. Begin each move
       // from there rather than holding a second, offset stack.
-      const angle = first + (slot < count ? slot*gap : 0);
-      keys.push({t:frame/fps,...onRim(angle,ringRadii[frame]),r,opacity:1,fill:0});
+      const [start,spacing,radius,radial,radialSpread] = peelFit[frame-48] ?? [first,gap,r,0,0];
+      const index = slot < count ? slot : 0;
+      const angle = start+index*spacing;
+      const extent = ringRadii[frame]+radial+radialSpread*index/Math.max(1,count-1);
+      keys.push({t:frame/fps,...onRim(angle,extent),r:radius,opacity:1,fill:0});
       continue;
     }
     const visible = slot<count;
