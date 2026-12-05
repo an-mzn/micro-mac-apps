@@ -43,6 +43,8 @@ function createRenderer(canvas, limit) {
     float firstOpacity = 0.0;
     float secondOpacity = 0.0;
     float stackPull = 0.0;
+    float overlapEnvelope = 0.0;
+    float overlapPull = 0.0;
     vec3 firstColor = vec3(0.0);
     vec3 inkColor = vec3(0.0);
     float ink = 0.0;
@@ -67,7 +69,10 @@ function createRenderer(canvas, limit) {
         float surfaceInfluence = 1.0 - smoothstep(scale, 3.0 * scale, d);
         float interior = 1.0 - smoothstep(-3.0, 5.0, signedDistance);
         vec2 pull = crowding[i];
-        stackPull = max(stackPull, (pull.x * interior + pull.y) * surfaceInfluence * s.a);
+        stackPull = max(stackPull, pull.x * interior * surfaceInfluence * s.a);
+        overlapPull = max(overlapPull, pull.y * surfaceInfluence * s.a);
+        // The liquid inside a cluster can thicken without inflating its silhouette.
+        overlapEnvelope = max(overlapEnvelope, (1.0 - smoothstep(0.0, 3.5, signedDistance)) * s.a);
       } else {
         vec2 axis = g.zw - g.xy;
         d = length(delta - axis * clamp(dot(delta, axis) / max(dot(axis, axis), .001), 0.0, 1.0));
@@ -93,7 +98,7 @@ function createRenderer(canvas, limit) {
     float strength = min(firstOpacity, secondOpacity);
     // The shared reach is a continuous field. The nearest pair can change
     // without switching between different liquid surface rules at that pixel.
-    float reach = magnetism * strength * (1.0 + stackPull);
+    float reach = magnetism * strength * (1.0 + stackPull + overlapPull * overlapEnvelope);
     float proximity = max(reach - (second - nearest), 0.0);
     float fused = nearest - proximity * proximity / max(4.0 * reach, .001);
     float junction = strength * (1.0 - smoothstep(edge - feather, edge + feather, fused));
