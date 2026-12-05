@@ -67,7 +67,15 @@ const gather = [
   [2.64,0.0,42.0,1], [1.8,0.0,42.0,1], [1.37,0.0,41.0,1], [0.93,0.0,40.0,1], [0.5,0.0,37.0,1],
 ];
 
-circle("ring", ringRadii.map((r,frame) => ({t:frame/fps, ...center, r})));
+// Fit the stationary ring and the orbit independently. Blend the correction in
+// while the chain settles and out again as it begins to collect.
+function settledWeight(frame) {
+  return ease((frame-62)/18)*(1-ease((frame-172)/12));
+}
+
+circle("ring", ringRadii.map((r,frame) => ({
+  t:frame/fps, ...center, r:r-.875*settledWeight(frame)
+})));
 
 // Fitted occluded outlines during collection. Each row holds the angular offset,
 // radial offset, outline radius, and opacity. The trailing outline is absorbed
@@ -154,8 +162,9 @@ for (let slot=0; slot<8; slot++) {
       } else angle=0;
     }
     let opacity = visible ? 1 : 0;
-    let orbitRadius = ringRadii[frame];
-    let outlineRadius = r;
+    const settled = settledWeight(frame);
+    let orbitRadius = ringRadii[frame]+.575*settled;
+    let outlineRadius = r-.135*settled;
     const overlap = slot===7 ? trailingOverlap[frame-187]
       : slot===6 ? closingCollar[frame-191] : null;
     if (overlap) {
