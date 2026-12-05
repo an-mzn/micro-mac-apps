@@ -64,8 +64,9 @@ const peelOutlines = [
   [[0.606,44.035],[11.01,44.898],[16.653,30.301]],
   [[-2.265,38.21],[8.537,48.801],[20.726,39.972]],
   [[0.464,49.682],[12.782,51.085],[24.009,51.032],[36.333,48.782]],
-  null,
-  [[0.348,51.508],[18.851,50.909],[36.868,51.548],[54.655,49.141],[74.031,51.056]]
+  [[0.003,49.521],[15.741,50.91],[29.059,44.444],[31.822,45.993],[45.494,50.551],[60.866,50.147]],
+  [[0.371,51.804],[18.864,51.71],[18.943,39.446],[36.8,51.104],[55.038,39.404],[55.084,51.676],[73.579,51.573]],
+  [[0.826,53.379],[22.109,53.405],[43.121,52.308],[64.387,53.189],[85.666,53.739],[107.195,51.846]]
 ];
 const gather = [
   [45.0,45.0,63.0,8], [45.08,44.96,63.0,8], [44.62,44.77,63.0,8], [44.33,44.21,63.0,8], [43.71,43.37,62.0,8],
@@ -91,10 +92,13 @@ circle("ring", rimRadii.map((r,frame) => ({t:frame/fps, ...center, r})));
 const trailingOverlap = [
   [26,41,.29], [15.95,34.13,1]
 ];
-// The last three visible outlines contract along the rim before the collar.
+// Fitted outlines for the final contraction into the collar, indexed by track.
 const collectionFit = [
-  [[15.383,43.357], [28.552,36.608], [41.167,44.514]],
-  [[13.599,41.329], [23.807,42.205], [38.326,38.104]]
+  {0:[18.75,46.303], 1:[31.88,42.107], 2:[46.61,45.586], 7:[33.928,29.689]},
+  {0:[15.383,43.357], 1:[28.552,36.608], 2:[41.167,44.514]},
+  {0:[15.413,46.7], 1:[25.046,34.236], 2:[35.242,44.854]},
+  {0:[15.062,47], 1:[17.645,30.241], 6:[19.903,46.489]},
+  {0:[13.458,44.825], 1:[15.105,44.535], 6:[16.75,44.481]}
 ];
 const closingCollar = [
   [4,44,1], [4,44,1], [3.65,42.9,1],
@@ -158,7 +162,8 @@ for (let slot=0; slot<8; slot++) {
       // from there rather than holding a second, offset stack.
       const [start,spacing,radius] = peelFit[frame-46] ?? [first,gap,r];
       const outlines = peelOutlines[frame-48];
-      const index = slot < (outlines?.length ?? count) ? slot : 0;
+      const released = outlines?.length ?? count;
+      const index = Math.max(0, slot - (8 - released));
       const [angle, outlineRadius] = outlines?.[index]
         ?? [start+index*spacing,radius];
       keys.push({t:frame/fps,...onRim(angle,frame),r:outlineRadius,opacity:1,fill:0});
@@ -187,8 +192,11 @@ for (let slot=0; slot<8; slot++) {
       outlineRadius = radius;
       opacity = strength;
     }
-    const fitted = collectionFit[frame-189]?.[slot];
-    if (fitted) [angle,outlineRadius] = fitted;
+    const fitted = collectionFit[frame-188]?.[slot];
+    if (fitted) {
+      [angle,outlineRadius] = fitted;
+      opacity = 1;
+    }
     const correction = closingSizeFit[frame-193] ?? 0;
     if (frame===193 && (slot===0 || overlap)) angle += 1;
     keys.push({
