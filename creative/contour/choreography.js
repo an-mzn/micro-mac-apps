@@ -31,6 +31,7 @@ const ringRadii = [
 const orbitStart = 44;
 const orbitSettle = 78;
 const slotAngle = 360/8;
+const orbitSamplesPerFrame = 4;
 
 // The existing orbit after the satellites have reached even spacing.
 const settledOrbit = [
@@ -93,7 +94,10 @@ const closingCollar = [
 const closingSizeFit = [-1,-1,-1,0,0,0,1,-1,-1,-1,-1,-1,-2,-2];
 
 function onRim(degrees, frame) {
-  return {orbit:{...center, radius:rimRadii[frame], angle:degrees*Math.PI/180}};
+  const firstFrame = Math.floor(frame);
+  const nextFrame = Math.ceil(frame);
+  const radius = rimRadii[firstFrame]+(rimRadii[nextFrame]-rimRadii[firstFrame])*(frame-firstFrame);
+  return {orbit:{...center, radius, angle:degrees*Math.PI/180}};
 }
 
 function ease(value) {
@@ -123,13 +127,27 @@ function staggeredBead(slot, frame) {
   };
 }
 
+// The shared spacing curve is specified by its position and speed at a
+// handful of points in the release. Tangents match between segments.
+const spacingCurve = [
+  [orbitStart,0,0], [50,.094,.0248], [56,.445,.0609],
+  [62,.826,.0295], [69,.958,.0077], [orbitSettle,1,0]
+];
+
+function orbitalSpacing(frame) {
+  const end = spacingCurve.findIndex(([time]) => time > frame);
+  const [startFrame,start,enteringSpeed] = spacingCurve[end-1];
+  const [endFrame,target,leavingSpeed] = spacingCurve[end];
+  const length = endFrame-startFrame;
+  const u = (frame-startFrame)/length;
+  const v = 1-u;
+  return start+ease(u)*(target-start)+length*u*v*(v*enteringSpeed-u*leavingSpeed);
+}
+
 function distribute(slot, frame) {
   const duration = orbitSettle-orbitStart;
   const time = (frame-orbitStart)/duration;
-  const u = time**1.06;
-  // Integrate a common velocity envelope so the spacing starts and ends at rest.
-  const spread = 1-(1-u)**5*(1+5*u+15*u*u);
-
+  const spread = orbitalSpacing(frame);
   const [targetHeading,,targetRadius] = settledOrbit[0];
   const nextHeading = settledOrbit[1][0];
   const targetSlope = (nextHeading-targetHeading)*duration;
@@ -137,7 +155,8 @@ function distribute(slot, frame) {
   const heading = time**3*(targetHeading+(3*targetHeading-targetSlope)*(1-time));
   const startRadius = staggeredBead(slot,orbitStart).r;
   const radius = startRadius+(targetRadius-startRadius)*Math.sqrt(spread);
-  return { ...onRim(heading+slot*slotAngle*spread,frame), r:radius, opacity:1, fill:0 };
+  const angle = heading+slot*slotAngle*spread;
+  return { ...onRim(angle,frame), r:radius, opacity:1, fill:0 };
 }
 
 function arrangement(frame) {
@@ -156,7 +175,10 @@ for (let slot=0; slot<8; slot++) {
       continue;
     }
     if (frame < orbitSettle) {
-      keys.push({t:frame/fps,...distribute(slot,frame)});
+      for (let step=0;step<orbitSamplesPerFrame;step++) {
+        const sampleFrame = frame+step/orbitSamplesPerFrame;
+        keys.push({t:sampleFrame/fps,...distribute(slot,sampleFrame)});
+      }
       continue;
     }
     const [first,gap,r,count,fill] = arrangement(frame);
