@@ -88,6 +88,9 @@ const closingCollar = [
   [0,37.6,.95], [0,35,.9], [0,34,0]
 ];
 
+// Radius corrections measured through the last two-pocket bead and its release.
+const closingSizeFit = [-1,-1,-1,0,0,0,1,-1,-1,-1,-1,-1,-2,-2];
+
 function onRim(degrees, frame) {
   return {orbit:{...center, radius:rimRadii[frame], angle:degrees*Math.PI/180}};
 }
@@ -167,8 +170,10 @@ for (let slot=0; slot<8; slot++) {
       outlineRadius = radius;
       opacity = strength;
     }
+    const correction = closingSizeFit[frame-193] ?? 0;
+    if (frame===193 && (slot===0 || overlap)) angle += 1;
     keys.push({
-      t:frame/fps, ...onRim(angle,frame), r:outlineRadius,
+      t:frame/fps, ...onRim(angle,frame), r:Math.max(0,outlineRadius+correction),
       opacity, fill:visible && frame<=50 ? fill : slot===0 ? fill : 0
     });
   }
