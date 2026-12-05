@@ -51,7 +51,6 @@ const spread = [
 ];
 // Early peel-off fits [first angle, spacing, satellite radius].
 const peelFit = [
-  [1,0,43], [2,0,43],
   [2.53,4.65,43.71], [-2,9,35],
   [-2.39,12.12,39.05], [1.04,11.54,51.11],
   [.41,14.98,49.46], [.41,18.15,49.96],
@@ -156,11 +155,20 @@ for (let slot=0; slot<8; slot++) {
       keys.push({t:frame/fps,...staggeredBead(slot,frame)});
       continue;
     }
+    if (frame < 48) {
+      // The entire stack starts together, with a small range of clockwise
+      // speeds while the outlines still read as one bead.
+      const elapsed = frame-44;
+      const speed = .49+slot*.022;
+      const angle = elapsed*speed;
+      keys.push({t:frame/fps,...onRim(angle,frame),r:43,opacity:1,fill:0});
+      continue;
+    }
     const [first,gap,r,count,fill] = arrangement(frame);
     if (frame < 63) {
       // The unreleased circles share the trailing contour. Begin each move
       // from there rather than holding a second, offset stack.
-      const [start,spacing,radius] = peelFit[frame-46] ?? [first,gap,r];
+      const [start,spacing,radius] = peelFit[frame-48] ?? [first,gap,r];
       const outlines = peelOutlines[frame-48];
       const released = outlines?.length ?? count;
       const index = Math.max(0, slot - (8 - released));
