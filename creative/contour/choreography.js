@@ -74,15 +74,15 @@ function ease(value) {
 }
 
 function staggeredBead(slot, frame) {
-  const elapsed = frame/fps-.484-slot*.003;
+  const growthStart = (.484+slot*.003)*fps;
   const rim = rimRadiusAt(frame);
   const align = (1-.88*ease((frame-24)/5))*(1-ease((frame-36)/5));
   const xOffset = (slot%4-1.5)*.6*align;
   // The bead emerges as the ring expands and folds back into it on return.
   const opening = ease((rim-134-slot*.7)/54);
-  const u = Math.max(0,Math.min(1,elapsed/.88));
-  const expansion = u*u*(6-u*(8-3*u));
-  const radius = 22*opening+19.4*expansion;
+  // Carry the bead's growth into distribution without easing to a stop first.
+  const growth = Math.max(0,(frame-growthStart)/(orbitStart-growthStart));
+  const radius = 22*opening+19.4*growth*growth;
   return {
     ...onRim(Math.asin(xOffset/rim)*180/Math.PI,frame),
     r:radius, opacity:1, fill:0
