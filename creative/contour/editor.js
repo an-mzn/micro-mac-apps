@@ -2,12 +2,13 @@
 
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
-const referenceWidth = canvas.width;
-const referenceHeight = canvas.height;
+const referenceWidth = 720;
+const referenceHeight = 900;
+const drawingPixelScale = canvas.width/referenceWidth;
 const scriptPixelScale = 2;
 const dimensionInputs = [$('canvas-width'), $('canvas-height')];
 const view = {
-  x:0, y:0, width:referenceWidth, height:referenceHeight, inverted:false,
+  x:0, y:0, width:referenceWidth, height:referenceHeight, pixelScale:drawingPixelScale, inverted:false,
   background:$('background-color').value, stroke:$('stroke-color').value,
   thickness:$('stroke-thickness').valueAsNumber, magnetism:$('fluid-magnetism').valueAsNumber
 };
@@ -44,7 +45,7 @@ function paletteColor(hex) {
 
 function currentPalette() {
   if (mode !== 'script') return view;
-  const palette = {...view, pixelScale:scriptPixelScale};
+  const palette = {...view, pixelScale:drawingPixelScale*scriptPixelScale};
   if (!referenceDemo) return palette;
   return {
     ...palette,
@@ -70,12 +71,15 @@ function overlayMark(tag, attributes, className) {
 function render() {
   const scene = visibleShapes();
   const palette = currentPalette();
-  const scale = palette.pixelScale ?? 1;
+  const width = Math.round(view.width*palette.pixelScale);
+  const height = Math.round(view.height*palette.pixelScale);
   const scriptResolution = $('script-resolution');
-  const scriptSize = 'Script canvas: ' + view.width*scriptPixelScale + ' × ' + view.height*scriptPixelScale + ' px';
+  const scriptWidth = Math.round(view.width*drawingPixelScale)*scriptPixelScale;
+  const scriptHeight = Math.round(view.height*drawingPixelScale)*scriptPixelScale;
+  const scriptSize = 'Script canvas: ' + scriptWidth + ' × ' + scriptHeight + ' px';
   if (scriptResolution.textContent !== scriptSize) scriptResolution.textContent = scriptSize;
-  if (canvas.width !== view.width*scale) canvas.width = view.width*scale;
-  if (canvas.height !== view.height*scale) canvas.height = view.height*scale;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   renderStage?.(scene, palette);
   if (recorder?.events && recorder.state === 'recording') {
     recorder.events.push({
@@ -526,8 +530,8 @@ for (const [index, input] of dimensionInputs.entries()) {
       return;
     }
     input.removeAttribute('aria-invalid');
-    if (index === 0) resizeCanvas(value, view.height);
-    else resizeCanvas(view.width, value);
+    if (index === 0) resizeCanvas(value/drawingPixelScale, view.height);
+    else resizeCanvas(view.width, value/drawingPixelScale);
   });
   input.addEventListener('blur', () => {
     input.value = index === 0 ? canvas.width : canvas.height;

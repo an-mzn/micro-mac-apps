@@ -42,9 +42,9 @@
 </button>
 <button id="clear-canvas" disabled>Clear canvas</button>
 <div class="resolution" role="group" aria-label="Canvas dimensions in pixels" title="Edit the canvas dimensions in pixels">
-<input id="canvas-width" type="text" inputmode="numeric" maxlength="4" value="720" aria-label="Canvas width in pixels" spellcheck="false">
+<input id="canvas-width" type="text" inputmode="numeric" maxlength="4" value="1024" aria-label="Canvas width in pixels" spellcheck="false">
 <span aria-hidden="true">×</span>
-<input id="canvas-height" type="text" inputmode="numeric" maxlength="4" value="900" aria-label="Canvas height in pixels" spellcheck="false">
+<input id="canvas-height" type="text" inputmode="numeric" maxlength="4" value="1280" aria-label="Canvas height in pixels" spellcheck="false">
 </div>
 </div>
 <div class="canvas-settings" role="group" aria-label="Canvas colors">
@@ -62,14 +62,14 @@
 <output id="fluid-magnetism-value" for="fluid-magnetism">50%</output>
 </div>
 <div class="stage"><div class="frame">
-<canvas id="canvas" width="720" height="900" tabindex="0" aria-label="Drawing canvas. Drag to draw. Click to select. Press Backspace to delete."></canvas>
+<canvas id="canvas" width="1024" height="1280" tabindex="0" aria-label="Drawing canvas. Drag to draw. Click to select. Press Backspace to delete."></canvas>
 <svg id="selection" viewBox="0 0 720 900" aria-hidden="true"></svg>
 </div></div>
 <div class="transport"><button id="play" disabled aria-label="Play" title="Play (Space)"></button><label><input id="loop" type="checkbox" checked> Loop</label><input id="seek" aria-label="Timeline" type="range" min="0" max="1" step=".001" value="0" disabled><span id="time">0.00 / 0.00 s</span><button id="drawing" disabled>Back to drawing</button></div>
 </section>
 <aside aria-label="Choreography">
 <div class="aside-head"><h2>Choreography</h2><button class="primary" id="run">Run script</button></div>
-<div id="script-resolution" class="help">Script canvas: 1440 × 1800 px</div>
+<div id="script-resolution" class="help">Script canvas: 2048 × 2560 px</div>
 <div class="script-library" aria-label="Script library" role="group">
 <div class="script-library-row">
 <select id="saved-scripts" aria-label="Saved scripts"></select>
@@ -113,6 +113,6 @@
 <script defer src="choreography.js?v=script-resolution"></script>
 <script defer src="vendor/mediabunny.js"></script>
 <script defer src="video-export.js"></script>
-<script defer src="editor.js?v=script-resolution"></script>
+<script defer src="editor.js?v=hd-canvas"></script>
 <script defer src="script-library.js"></script>
 </html>
