@@ -83,15 +83,25 @@ function ease(value) {
   return u*u*(3-2*u);
 }
 
+// Geometry corrections inferred from the bead silhouette at frames 17–38.
+const openingFit = [
+  [2,-4.8], [2.1,.4], [3.7,-4.3], [4.4,-5.2], [5.3,-5.1],
+  [5.7,-5.1], [5.9,-5.2], [5.9,-5.4], [-3.4,1.1], [-5.3,1.2],
+  [-5.5,.4], [-2.2,-.4], [.7,-2.1], [1.2,-3.1], [2.6,-3.8],
+  [2.2,-4.1], [1.6,-4.1], [1.2,-3.8], [0,-3.7], [0,-3.7],
+  [-1.1,-3.6], [-1.6,-3.3], [-1.1,-2.6], [-.7,-1.7], [-.3,-.8]
+];
+
 function staggeredBead(slot, frame) {
   const elapsed = frame/30-.484-slot*.003;
   const align = 1-ease((frame-31)/8);
   const xOffset = (slot%4-1.5)*.6*align;
   const yOffset = (Math.floor(slot/4)-.5)*align;
-  const radius = 27*ease(elapsed/.16)+15*ease((elapsed-.16)/.42);
+  const [vertical,radiusDelta] = openingFit[frame-17] ?? [0,0];
+  const radius = Math.max(0,27*ease(elapsed/.16)+15*ease((elapsed-.16)/.42)+radiusDelta);
   return {
     x:center.x+xOffset,
-    y:center.y-ringRadii[frame]-7.0*align+yOffset,
+    y:center.y-ringRadii[frame]-7.0*align+yOffset+vertical,
     r:radius, opacity:1, fill:0
   };
 }
