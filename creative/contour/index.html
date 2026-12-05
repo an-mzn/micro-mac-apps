@@ -69,6 +69,7 @@
 </section>
 <aside aria-label="Choreography">
 <div class="aside-head"><h2>Choreography</h2><button class="primary" id="run">Run script</button></div>
+<div id="script-resolution" class="help">Script canvas: 1440 × 1800 px</div>
 <div class="script-library" aria-label="Script library" role="group">
 <div class="script-library-row">
 <select id="saved-scripts" aria-label="Saved scripts"></select>
@@ -108,10 +109,10 @@
 </div>
 </form>
 </dialog>
-<script defer src="renderer.js"></script>
-<script defer src="choreography.js"></script>
+<script defer src="renderer.js?v=script-resolution"></script>
+<script defer src="choreography.js?v=script-resolution"></script>
 <script defer src="vendor/mediabunny.js"></script>
 <script defer src="video-export.js"></script>
-<script defer src="editor.js"></script>
+<script defer src="editor.js?v=script-resolution"></script>
 <script defer src="script-library.js"></script>
 </html>

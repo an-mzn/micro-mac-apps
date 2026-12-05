@@ -71,6 +71,9 @@ function render() {
   const scene = visibleShapes();
   const palette = currentPalette();
   const scale = palette.pixelScale ?? 1;
+  const scriptResolution = $('script-resolution');
+  const scriptSize = 'Script canvas: ' + view.width*scriptPixelScale + ' × ' + view.height*scriptPixelScale + ' px';
+  if (scriptResolution.textContent !== scriptSize) scriptResolution.textContent = scriptSize;
   if (canvas.width !== view.width*scale) canvas.width = view.width*scale;
   if (canvas.height !== view.height*scale) canvas.height = view.height*scale;
   renderStage?.(scene, palette);
