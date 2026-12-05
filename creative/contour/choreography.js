@@ -61,6 +61,18 @@ const gather = [
 
 circle("ring", ringRadii.map((r,frame) => ({t:frame/fps, ...center, r})));
 
+// Fitted occluded outlines during collection. Each row holds the angular offset,
+// radial offset, outline radius, and opacity. The trailing outline is absorbed
+// before a second outline forms the compact collar around the returning bead.
+const trailingOverlap = [
+  [26,-.4,41,.29], [13.6,7.3,33.5,1], [12.5,.4,50,.03], [10.5,-11.4,51,.18]
+];
+const closingCollar = [
+  [4.5,0,44,1], [4.05,0,44,1], [3.65,.17,42.9,1],
+  [3.5,1.08,42.6,1], [3,.72,41.7,1], [2,.73,40.4,1], [.55,1.7,38.6,1],
+  [0,2.3,37.6,.95], [0,4.6,35,.9], [0,4.6,34,0]
+];
+
 function onRim(degrees, radius) {
   const angle = degrees*Math.PI/180;
   return {x:center.x+Math.sin(angle)*radius, y:center.y-Math.cos(angle)*radius};
@@ -121,14 +133,19 @@ for (let slot=0; slot<8; slot++) {
       } else angle=0;
     }
     let opacity = visible ? 1 : 0;
-    // The source still shows a broad fused collar after individual arcs become occluded.
-    if (slot===7 && frame>=187 && frame<=204) {
-      const offset = frame<=190 ? gap*1.6 : Math.max(0, 4.5-(frame-191)*.45);
+    let orbitRadius = ringRadii[frame];
+    let outlineRadius = r;
+    const overlap = slot===7 ? trailingOverlap[frame-187]
+      : slot===6 ? closingCollar[frame-191] : null;
+    if (overlap) {
+      const [offset, radialOffset, radius, strength] = overlap;
       angle = first+offset;
-      opacity = Math.max(0,Math.min(1,(frame-187)/2,(205-frame)/12));
+      orbitRadius += radialOffset;
+      outlineRadius = radius;
+      opacity = strength;
     }
     keys.push({
-      t:frame/fps, ...onRim(angle,ringRadii[frame]), r,
+      t:frame/fps, ...onRim(angle,orbitRadius), r:outlineRadius,
       opacity, fill:visible && frame<=50 ? fill : slot===0 ? fill : 0
     });
   }
