@@ -1,7 +1,6 @@
 'use strict';
 
 const example = `// Contour's ring study, mapped from a 30 fps reference.
-duration(8.1);
 const fps = 30;
 const center = {x:360, y:450};
 const ringRadii = [
@@ -9,23 +8,6 @@ const ringRadii = [
   185.047, 191.285, 196.465, 200.733, 204.209, 206.997, 209.181, 210.824, 211.985, 212.727, 213.082, 213.106,
   213.123, 213.123, 213.124, 213.124, 213.124, 213.124, 213.123, 213.124, 213.124, 213.124, 213.124, 213.124,
   213.124, 213.124, 213.233, 213.343, 213.452, 213.562, 213.672, 213.781, 213.891, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0,
-  214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 214.0, 213.853, 213.707,
-  213.31, 213.247, 212.951, 211.354, 207.821, 201.916, 193.341, 182.16, 169.114, 155.462, 142.384, 130.557,
-  120.203, 111.27, 103.645, 97.139, 91.634, 86.982, 83.058, 79.803, 77.121, 74.947, 73.227, 71.922,
-  71.002, 70.398, 70.119,
 ];
 
 const orbitStart = 44;
@@ -46,19 +28,22 @@ const settledOrbit = [
   [44.111,45.002,63.007,8], [44.237,45.001,63.010,8], [44.353,45.001,63.006,8], [44.459,44.998,63.011,8], [44.554,45.000,63.011,8],
   [44.643,44.997,63.012,8], [44.712,45.000,63.010,8], [44.770,45.001,63.011,8],
 ];
-const gather = [
-  [45.0,45.0,63.0,8], [44.990,44.971,62.986,8], [44.792,44.726,62.833,8], [44.398,44.194,62.471,8], [43.753,43.332,61.872,8],
-  [42.838,42.089,61.014,8], [41.611,40.425,59.891,7], [40.060,38.326,58.477,7], [38.177,35.799,56.874,7], [36.026,32.941,55.531,6],
-  [33.2,30.05,53.0,5], [30.5,27.0,52.0,5], [28.1,23.85,51.0,4], [25.5,21.0,49.5,4], [23.0,18.5,48.0,4],
-  [20.42,16.25,47.0,3], [18.5,14.0,46.0,3], [16.08,12.25,45.0,3], [14.5,10.5,45.0,3], [15.0,0.0,44.0,1],
-  [12.83,0.0,44.0,1], [10.67,0.0,43.0,1], [9.5,0.0,43.0,1], [8.62,0.0,43.0,1], [7.75,0.0,42.0,1],
-  [6.88,0.0,43.0,1], [6.0,0.0,43.0,1], [5.16,0.0,43.0,1], [4.32,0.0,42.0,1], [3.48,0.0,42.0,1],
-  [2.64,0.0,42.0,1], [1.8,0.0,42.0,1], [1.37,0.0,41.0,1], [0.93,0.0,40.0,1], [0.5,0.0,37.0,1],
-];
+const orbitEnd = orbitSettle+settledOrbit.length;
+const pauseFrames = 46;
+const turnFrame = orbitEnd+pauseFrames;
+const lastFrame = turnFrame+orbitEnd;
+duration((lastFrame+1)/fps);
 
-// Blend the measured ring correction in during settling and out during collection.
+function withReturn(outbound) {
+  const hold = {...outbound.at(-1), t:turnFrame/fps};
+  const reversal = outbound.slice(0,-1).reverse().map(key => ({
+    ...key, t:lastFrame/fps-key.t
+  }));
+  return [...outbound,hold,...reversal];
+}
+
 function settledWeight(frame) {
-  return ease((frame-62)/18)*(1-ease((frame-172)/12));
+  return ease((frame-62)/18);
 }
 
 // A subpixel correction through the first separated arcs.
@@ -66,32 +51,9 @@ function spreadRimCorrection(frame) {
   return .44 * ease((frame-62)/2) * (1-ease((frame-64)/17));
 }
 
-const rimRadii = ringRadii.map((radius, frame) =>
-  radius+.47*settledWeight(frame)+spreadRimCorrection(frame));
-circle("ring", rimRadii.map((r,frame) => ({t:frame/fps, ...center, r})));
-
-// Fitted occluded outlines during collection. Each row holds the angular offset,
-// outline radius, and opacity. The trailing outline is absorbed
-// before a second outline forms the compact collar around the returning bead.
-const trailingOverlap = [
-  [26,41,.29], [15.95,34.13,1]
-];
-// Fitted outlines for the final contraction into the collar, indexed by track.
-const collectionFit = [
-  {0:[18.75,46.303], 1:[31.88,42.107], 2:[46.61,45.586], 7:[33.928,29.689]},
-  {0:[15.383,43.357], 1:[28.552,36.608], 2:[41.167,44.514]},
-  {0:[15.413,46.7], 1:[25.046,34.236], 2:[35.242,44.854]},
-  {0:[15.062,47], 1:[17.645,30.241], 6:[19.903,46.489]},
-  {0:[13.458,44.825], 1:[15.105,44.535], 6:[16.75,44.481]}
-];
-const closingCollar = [
-  [4,44,1], [4,44,1], [3.65,42.9,1],
-  [3.5,42.6,1], [3,41.7,1], [2,40.4,1], [.55,38.6,1],
-  [0,37.6,.95], [0,35,.9], [0,34,0]
-];
-
-// Radius corrections measured through the last two-pocket bead and its release.
-const closingSizeFit = [-1,-1,-1,0,0,0,1,-1,-1,-1,-1,-1,-2,-2];
+const rimRadii = Array.from({length:orbitEnd+1}, (_,frame) =>
+  (ringRadii[frame] ?? 214)+.47*settledWeight(frame)+spreadRimCorrection(frame));
+circle("ring", withReturn(rimRadii.map((r,frame) => ({t:frame/fps, ...center, r}))));
 
 function onRim(degrees, frame) {
   const firstFrame = Math.floor(frame);
@@ -159,17 +121,9 @@ function distribute(slot, frame) {
   return { ...onRim(angle,frame), r:radius, opacity:1, fill:0 };
 }
 
-function arrangement(frame) {
-  if (frame < orbitSettle+settledOrbit.length) return [...settledOrbit[frame-orbitSettle],0];
-  if (frame < 172) return [45,45,63,8,0];
-  if (frame < 172+gather.length) return [...gather[frame-172],0];
-  if (frame <= 212) return [0,0,[31,25,20,14,10,0][frame-207],1,1];
-  return [0,0,0,0,0];
-}
-
 for (let slot=0; slot<8; slot++) {
   const keys = [];
-  for (let frame=0; frame<ringRadii.length; frame++) {
+  for (let frame=0; frame<=orbitEnd; frame++) {
     if (frame < orbitStart) {
       keys.push({t:frame/fps,...staggeredBead(slot,frame)});
       continue;
@@ -181,43 +135,12 @@ for (let slot=0; slot<8; slot++) {
       }
       continue;
     }
-    const [first,gap,r,count,fill] = arrangement(frame);
-    const visible = slot<count;
-    // The hidden arcs share the stack. On reveal, start the blend at the
-    // measured position so a new circle does not streak across the frame.
-    let angle = first+slot*gap;
-    if (!visible) {
-      const [nextFirst,nextGap,,nextCount] = arrangement(frame+1);
-      if (slot<nextCount) angle=nextFirst+slot*nextGap;
-      else if (keys.length && keys.at(-1).opacity) {
-        const previous=arrangement(frame-1);
-        angle=Math.max(first+Math.max(0,count-1)*gap, previous[0]+slot*previous[1]-12);
-      } else angle=0;
-    }
-    let opacity = visible ? 1 : 0;
-    const settled = settledWeight(frame);
-    let outlineRadius = r-.12*settled;
-    const overlap = slot===7 ? trailingOverlap[frame-187]
-      : slot===6 ? closingCollar[frame-191] : null;
-    if (overlap) {
-      const [offset, radius, strength] = overlap;
-      angle = first+offset;
-      outlineRadius = radius;
-      opacity = strength;
-    }
-    const fitted = collectionFit[frame-188]?.[slot];
-    if (fitted) {
-      [angle,outlineRadius] = fitted;
-      opacity = 1;
-    }
-    const correction = closingSizeFit[frame-193] ?? 0;
-    if (frame===193 && (slot===0 || overlap)) angle += 1;
-    keys.push({
-      t:frame/fps, ...onRim(angle,frame), r:Math.max(0,outlineRadius+correction),
-      opacity, fill:visible && frame<=50 ? fill : slot===0 ? fill : 0
-    });
+    const [first,gap,radius] = settledOrbit[frame-orbitSettle] ?? [45,45,63];
+    const angle = first+slot*gap;
+    const r = radius-.12*settledWeight(frame);
+    keys.push({t:frame/fps,...onRim(angle,frame),r,opacity:1,fill:0});
   }
-  circle("satellite-" + (slot+1),keys);
+  circle("satellite-" + (slot+1),withReturn(keys));
 }
 `;
 
