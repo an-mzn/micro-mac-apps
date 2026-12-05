@@ -37,10 +37,20 @@ const turnFrame = orbitEnd+pauseFrames;
 const lastFrame = turnFrame+orbitEnd;
 duration((lastFrame+1)/fps);
 
+function returnTime(time) {
+  const recollectionTime = (lastFrame-orbitStart)/fps;
+  const framesIntoClosing = orbitStart-time*fps;
+  if (framesIntoClosing <= 0) return lastFrame/fps-time;
+  const remaining = 1-framesIntoClosing/orbitStart;
+  // Accelerate out of recollection, then ease back into the original end time.
+  const advance = .6*ease(framesIntoClosing/2)*remaining*remaining;
+  return recollectionTime+framesIntoClosing*(1-advance)/fps;
+}
+
 function withReturn(outbound) {
   const hold = {...outbound.at(-1), t:turnFrame/fps};
   const reversal = outbound.slice(0,-1).reverse().map(key => ({
-    ...key, t:lastFrame/fps-key.t
+    ...key, t:returnTime(key.t)
   }));
   return [...outbound,hold,...reversal];
 }
