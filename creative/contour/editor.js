@@ -46,7 +46,7 @@ function currentPalette() {
   return {
     ...view,
     stroke:view.stroke === '#f5f5ed' ? '#ffffff' : view.stroke,
-    thickness:view.thickness === 1.7 ? 2.7 : view.thickness,
+    thickness:view.thickness === 1.7 ? 3 : view.thickness,
     feather:.85,
     magnetism:view.magnetism === 50 ? 35 : view.magnetism
   };

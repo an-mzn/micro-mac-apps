@@ -49,13 +49,13 @@ const spread = [
   [44.12,45.07,63.0,8], [44.5,45.0,63.0,8], [44.54,45.01,63.0,8], [44.62,45.0,63.0,8], [44.62,45.02,63.0,8],
   [44.71,45.03,63.0,8],
 ];
-// Early peel-off fits [first angle, spacing, radius, radial offset, radial spread].
+// Early peel-off fits [first angle, spacing, satellite radius].
 const peelFit = [
-  [3.53,2.65,43.71,2.91,0], [0,7,36,8,0],
-  [-.39,10.12,40.05,6.34,0], [1.04,11.54,51.11,.24,.51],
-  [.41,14.98,50.46,0,0], [.41,18.15,49.96,2.62,0],
-  [.9,21.07,54,0,0], [.94,24.07,55.15,0,0],
-  [1.86,26.51,56.53,.56,0], [2.02,28.87,57.35,.61,0]
+  [3.53,2.65,43.71], [0,7,36],
+  [-.39,10.12,40.05], [1.04,11.54,51.11],
+  [.41,14.98,50.46], [.41,18.15,49.96],
+  [.9,21.07,54], [.94,24.07,55.15],
+  [1.86,26.51,56.53], [2.02,28.87,57.35]
 ];
 const gather = [
   [45.0,45.0,63.0,8], [45.08,44.96,63.0,8], [44.62,44.77,63.0,8], [44.33,44.21,63.0,8], [43.71,43.37,62.0,8],
@@ -67,31 +67,28 @@ const gather = [
   [2.64,0.0,42.0,1], [1.8,0.0,42.0,1], [1.37,0.0,41.0,1], [0.93,0.0,40.0,1], [0.5,0.0,37.0,1],
 ];
 
-// Fit the stationary ring and the orbit independently. Blend the correction in
-// while the chain settles and out again as it begins to collect.
+// Blend the measured ring correction in during settling and out during collection.
 function settledWeight(frame) {
   return ease((frame-62)/18)*(1-ease((frame-172)/12));
 }
 
-circle("ring", ringRadii.map((r,frame) => ({
-  t:frame/fps, ...center, r:r-.875*settledWeight(frame)
-})));
+const rimRadii = ringRadii.map((radius, frame) => radius+.47*settledWeight(frame));
+circle("ring", rimRadii.map((r,frame) => ({t:frame/fps, ...center, r})));
 
 // Fitted occluded outlines during collection. Each row holds the angular offset,
-// radial offset, outline radius, and opacity. The trailing outline is absorbed
+// outline radius, and opacity. The trailing outline is absorbed
 // before a second outline forms the compact collar around the returning bead.
 const trailingOverlap = [
-  [26,-.4,41,.29], [13.6,7.3,33.5,1], [12.5,.4,50,.03], [10.5,-11.4,51,.18]
+  [26,41,.29], [13.6,33.5,1], [12.5,50,.03], [10.5,51,.18]
 ];
 const closingCollar = [
-  [4.5,0,44,1], [4.05,0,44,1], [3.65,.17,42.9,1],
-  [3.5,1.08,42.6,1], [3,.72,41.7,1], [2,.73,40.4,1], [.55,1.7,38.6,1],
-  [0,2.3,37.6,.95], [0,4.6,35,.9], [0,4.6,34,0]
+  [4.5,44,1], [4.05,44,1], [3.65,42.9,1],
+  [3.5,42.6,1], [3,41.7,1], [2,40.4,1], [.55,38.6,1],
+  [0,37.6,.95], [0,35,.9], [0,34,0]
 ];
 
-function onRim(degrees, radius) {
-  const angle = degrees*Math.PI/180;
-  return {x:center.x+Math.sin(angle)*radius, y:center.y-Math.cos(angle)*radius};
+function onRim(degrees, frame) {
+  return {orbit:{...center, radius:rimRadii[frame], angle:degrees*Math.PI/180}};
 }
 
 function ease(value) {
@@ -101,23 +98,21 @@ function ease(value) {
 
 // Geometry corrections inferred from the bead silhouette at frames 17–38.
 const openingFit = [
-  [2,-4.8], [2.1,.4], [3.7,-4.3], [4.4,-5.2], [5.3,-5.1],
-  [5.7,-5.1], [5.9,-5.2], [5.9,-5.4], [-3.4,2.6], [-5.3,1.2],
-  [-5.0,.3], [-.2,-.4], [2.7,-.6], [3.2,-1.6], [2.6,-3.8],
-  [2.2,-4.1], [1.6,-4.1], [1.2,-3.8], [0,-3.7], [0,-3.7],
-  [-1.1,-3.6], [-1.6,-3.3], [-1.1,-2.6], [-.7,-1.7], [-.3,-.8]
+  -4.8, .4, -4.3, -5.2, -5.1,
+  -5.1, -5.2, -5.4, 2.6, 1.2,
+  .3, -.4, -.6, -1.6, -3.8,
+  -4.1, -4.1, -3.8, -3.7, -3.7,
+  -3.6, -3.3, -2.6, -1.7, -.8
 ];
 
 function staggeredBead(slot, frame) {
   const elapsed = frame/30-.484-slot*.003;
   const align = 1-ease((frame-31)/8);
   const xOffset = (slot%4-1.5)*.6*align;
-  const yOffset = (Math.floor(slot/4)-.5)*align;
-  const [vertical,radiusDelta] = openingFit[frame-17] ?? [0,0];
+  const radiusDelta = openingFit[frame-17] ?? 0;
   const radius = Math.max(0,27*ease(elapsed/.16)+15*ease((elapsed-.16)/.42)+radiusDelta);
   return {
-    x:center.x+xOffset,
-    y:center.y-ringRadii[frame]-7.0*align+yOffset+vertical,
+    ...onRim(Math.asin(xOffset/rimRadii[frame])*180/Math.PI,frame),
     r:radius, opacity:1, fill:0
   };
 }
@@ -142,11 +137,10 @@ for (let slot=0; slot<8; slot++) {
     if (frame < 63) {
       // The unreleased circles share the trailing contour. Begin each move
       // from there rather than holding a second, offset stack.
-      const [start,spacing,radius,radial,radialSpread] = peelFit[frame-48] ?? [first,gap,r,0,0];
+      const [start,spacing,radius] = peelFit[frame-48] ?? [first,gap,r];
       const index = slot < count ? slot : 0;
       const angle = start+index*spacing;
-      const extent = ringRadii[frame]+radial+radialSpread*index/Math.max(1,count-1);
-      keys.push({t:frame/fps,...onRim(angle,extent),r:radius,opacity:1,fill:0});
+      keys.push({t:frame/fps,...onRim(angle,frame),r:radius,opacity:1,fill:0});
       continue;
     }
     const visible = slot<count;
@@ -163,25 +157,27 @@ for (let slot=0; slot<8; slot++) {
     }
     let opacity = visible ? 1 : 0;
     const settled = settledWeight(frame);
-    let orbitRadius = ringRadii[frame]+.575*settled;
-    let outlineRadius = r-.135*settled;
+    let outlineRadius = r-.12*settled;
     const overlap = slot===7 ? trailingOverlap[frame-187]
       : slot===6 ? closingCollar[frame-191] : null;
     if (overlap) {
-      const [offset, radialOffset, radius, strength] = overlap;
+      const [offset, radius, strength] = overlap;
       angle = first+offset;
-      orbitRadius += radialOffset;
       outlineRadius = radius;
       opacity = strength;
     }
     keys.push({
-      t:frame/fps, ...onRim(angle,orbitRadius), r:outlineRadius,
+      t:frame/fps, ...onRim(angle,frame), r:outlineRadius,
       opacity, fill:visible && frame<=50 ? fill : slot===0 ? fill : 0
     });
   }
   circle("satellite-" + (slot+1),keys);
 }
 `;
+
+function orbitPosition({x, y, radius, angle}) {
+  return {x:x+Math.sin(angle)*radius, y:y-Math.cos(angle)*radius};
+}
 
 function sample(track, t) {
   const frames = track.frames;
@@ -198,6 +194,17 @@ function sample(track, t) {
   if (b.ease === 'smooth') mix = mix * mix * (3 - 2 * mix);
   const result = {type:track.type, color:a.color};
   for (const key of track.fields) result[key] = a[key] + (b[key] - a[key]) * mix;
+  if (a.orbit && b.orbit) {
+    const start = a.orbit, end = b.orbit;
+    const delta = end.angle-start.angle;
+    const angle = start.angle + Math.atan2(Math.sin(delta),Math.cos(delta))*mix;
+    Object.assign(result, orbitPosition({
+      x:start.x+(end.x-start.x)*mix,
+      y:start.y+(end.y-start.y)*mix,
+      radius:start.radius+(end.radius-start.radius)*mix,
+      angle
+    }));
+  }
   return result;
 }
 
@@ -217,6 +224,12 @@ function validateChoreography(data, limit) {
       const frame = {...previous, ...key, t:key.t, ease:key.ease ?? 'linear'};
       if (!Number.isFinite(frame.t) || frame.t <= previous.t || frame.t < 0 || frame.t > data.seconds)
         throw new Error(id + ' needs strictly increasing times within the duration.');
+      if (type==='circle' && frame.orbit != null) {
+        const orbit = frame.orbit;
+        if (!['x','y','radius','angle'].every(key => Number.isFinite(orbit[key]) && Math.abs(orbit[key]) <= 100000)
+          || orbit.radius < 0) throw new Error(id + ' has an invalid orbit.');
+        Object.assign(frame,orbitPosition(orbit));
+      }
       if (!fields.every(field => Number.isFinite(frame[field]) && Math.abs(frame[field]) <= 100000)
         || frame.opacity < 0 || frame.opacity > 1 || (type === 'circle' && (frame.r < 0 || frame.fill < 0 || frame.fill > 1)))
         throw new Error(id + ' has invalid geometry or opacity.');
