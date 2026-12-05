@@ -79,7 +79,7 @@ function staggeredBead(slot, frame) {
   const align = (1-.88*ease((frame-24)/5))*(1-ease((frame-36)/5));
   const xOffset = (slot%4-1.5)*.6*align;
   // The bead emerges as the ring expands and folds back into it on return.
-  const opening = ease((rim-148-slot*.7)/59);
+  const opening = ease((rim-134-slot*.7)/54);
   const u = Math.max(0,Math.min(1,elapsed/.88));
   const expansion = u*u*(6-u*(8-3*u));
   const radius = 22*opening+19.4*expansion;
