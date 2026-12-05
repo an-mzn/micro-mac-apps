@@ -35,10 +35,10 @@ const turnEaseStart = orbitEnd-turnEaseFrames;
 const pauseFrames = 9;
 const turnFrame = orbitEnd+pauseFrames;
 const lastFrame = turnFrame+orbitEnd;
+const recollectionTime = (lastFrame-orbitStart)/fps;
 duration((lastFrame+1)/fps);
 
 function returnTime(time) {
-  const recollectionTime = (lastFrame-orbitStart)/fps;
   const framesIntoClosing = orbitStart-time*fps;
   if (framesIntoClosing <= 0) return lastFrame/fps-time;
   const remaining = 1-framesIntoClosing/orbitStart;
@@ -49,9 +49,15 @@ function returnTime(time) {
 
 function withReturn(outbound) {
   const hold = {...outbound.at(-1), t:turnFrame/fps};
-  const reversal = outbound.slice(0,-1).reverse().map(key => ({
-    ...key, t:returnTime(key.t)
-  }));
+  const reversal = outbound.slice(0,-1).reverse().map(key => {
+    const t = returnTime(key.t);
+    if (t <= recollectionTime) return {...key, t};
+    // Move the rim inward as the gathered satellites shrink.
+    const u = Math.min(1,(t-recollectionTime)*fps/orbitStart);
+    const contraction = ease(u)+.65*u*(1-u)**2;
+    const radius = rimRadii[orbitStart]+(rimRadii[0]-rimRadii[orbitStart])*contraction;
+    return key.orbit ? {...key, t, orbit:{...key.orbit, radius}} : {...key, t, r:radius};
+  });
   return [...outbound,hold,...reversal];
 }
 
