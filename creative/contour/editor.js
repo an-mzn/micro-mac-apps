@@ -6,7 +6,7 @@ const referenceWidth = canvas.width;
 const referenceHeight = canvas.height;
 const dimensionInputs = [$('canvas-width'), $('canvas-height')];
 const view = {
-  x:0, y:0, inverted:false,
+  x:0, y:0, width:referenceWidth, height:referenceHeight, inverted:false,
   background:$('background-color').value, stroke:$('stroke-color').value,
   thickness:$('stroke-thickness').valueAsNumber, magnetism:$('fluid-magnetism').valueAsNumber
 };
@@ -42,9 +42,11 @@ function paletteColor(hex) {
 }
 
 function currentPalette() {
-  if (mode !== 'script' || !referenceDemo) return view;
+  if (mode !== 'script') return view;
+  const palette = {...view, pixelScale:2};
+  if (!referenceDemo) return palette;
   return {
-    ...view,
+    ...palette,
     stroke:view.stroke === '#f5f5ed' ? '#ffffff' : view.stroke,
     thickness:view.thickness === 1.7 ? 3 : view.thickness,
     feather:.85,
@@ -67,6 +69,9 @@ function overlayMark(tag, attributes, className) {
 function render() {
   const scene = visibleShapes();
   const palette = currentPalette();
+  const scale = palette.pixelScale ?? 1;
+  if (canvas.width !== view.width*scale) canvas.width = view.width*scale;
+  if (canvas.height !== view.height*scale) canvas.height = view.height*scale;
   renderStage?.(scene, palette);
   if (recorder?.events && recorder.state === 'recording') {
     recorder.events.push({
@@ -137,7 +142,7 @@ $('clear-canvas').onclick = () => {
 
 function point(event) {
   const box = canvas.getBoundingClientRect();
-  return {x:view.x + (event.clientX-box.left)*canvas.width/box.width, y:view.y + (event.clientY-box.top)*canvas.height/box.height};
+  return {x:view.x + (event.clientX-box.left)*view.width/box.width, y:view.y + (event.clientY-box.top)*view.height/box.height};
 }
 
 function segmentDistance(shape, p) {
@@ -147,7 +152,7 @@ function segmentDistance(shape, p) {
 }
 
 function hit(p) {
-  const tolerance = Math.max(view.thickness / 2, 7 * canvas.width / canvas.getBoundingClientRect().width);
+  const tolerance = Math.max(view.thickness / 2, 7 * view.width / canvas.getBoundingClientRect().width);
   const front = [...shapes].reverse();
   return front.find(shape => (shape.type === 'line' ? segmentDistance(shape,p) :
     Math.abs(Math.hypot(p.x-shape.x,p.y-shape.y)-shape.r)) <= tolerance)
@@ -488,9 +493,9 @@ function download(blob, extension, name = 'contour-' + new Date().toISOString().
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 function resizeCanvas(width, height) {
-  if (recorder || gesture || (canvas.width === width && canvas.height === height)) return;
-  if (canvas.width !== width) canvas.width = width;
-  if (canvas.height !== height) canvas.height = height;
+  if (recorder || gesture || (view.width === width && view.height === height)) return;
+  view.width = width;
+  view.height = height;
   view.x = (referenceWidth - width) / 2;
   view.y = (referenceHeight - height) / 2;
   $('selection').setAttribute('viewBox', [view.x, view.y, width, height].join(' '));
@@ -510,11 +515,11 @@ for (const [index, input] of dimensionInputs.entries()) {
       return;
     }
     input.removeAttribute('aria-invalid');
-    if (index === 0) resizeCanvas(value, canvas.height);
-    else resizeCanvas(canvas.width, value);
+    if (index === 0) resizeCanvas(value, view.height);
+    else resizeCanvas(view.width, value);
   });
   input.addEventListener('blur', () => {
-    input.value = index === 0 ? canvas.width : canvas.height;
+    input.value = index === 0 ? view.width : view.height;
     input.removeAttribute('aria-invalid');
   });
   input.addEventListener('keydown', event => {

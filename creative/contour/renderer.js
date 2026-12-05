@@ -31,6 +31,7 @@ function createRenderer(canvas, limit) {
   uniform vec4 crowding[${limit}];
   uniform vec2 size;
   uniform vec2 origin;
+  uniform float pixelScale;
   uniform vec4 background;
   uniform float thickness;
   uniform float feather;
@@ -48,7 +49,7 @@ function createRenderer(canvas, limit) {
     return opacity * (1.0 - smoothstep(edge - feather, edge + feather, fused));
   }
   void main() {
-    vec2 p = origin + vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
+    vec2 p = origin + vec2(gl_FragCoord.x, size.y - gl_FragCoord.y) / pixelScale;
     float nearest = 10000.0;
     float second = 10000.0;
     float strokeDistances[${limit}];
@@ -165,6 +166,7 @@ function createRenderer(canvas, limit) {
   gl.useProgram(program);
   const size = gl.getUniformLocation(program, 'size');
   const origin = gl.getUniformLocation(program, 'origin');
+  const pixelScale = gl.getUniformLocation(program, 'pixelScale');
   const background = gl.getUniformLocation(program, 'background');
   const thickness = gl.getUniformLocation(program, 'thickness');
   const feather = gl.getUniformLocation(program, 'feather');
@@ -187,6 +189,7 @@ function createRenderer(canvas, limit) {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(size, canvas.width, canvas.height);
     gl.uniform2f(origin, view.x, view.y);
+    gl.uniform1f(pixelScale, view.pixelScale ?? 1);
     gl.uniform4f(background, ...rgb(view.background), Number(!view.transparent));
     gl.uniform1f(thickness, view.thickness);
     gl.uniform1f(feather, view.feather ?? .5);

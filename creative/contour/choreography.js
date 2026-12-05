@@ -103,19 +103,17 @@ function ease(value) {
   return u*u*(3-2*u);
 }
 
-function staggeredBead(slot, frame) {
-  const growthStart = (.484+slot*.003)*fps;
+function openingBead(frame) {
+  const growthStart = .484*fps;
   const rim = rimRadiusAt(frame);
-  const align = (1-.88*ease((frame-24)/5))*(1-ease((frame-36)/5));
-  const xOffset = (slot%4-1.5)*.6*align;
   // The bead emerges as the ring expands and folds back into it on return.
-  const opening = ease((rim-134-slot*.7)/54);
+  const opening = ease((rim-134)/54);
   // Carry the bead's growth into distribution without easing to a stop first.
   const growth = Math.max(0,(frame-growthStart)/(orbitStart-growthStart));
   const radius = 22*opening+19.4*growth*growth;
   return {
-    ...onRim(Math.asin(xOffset/rim)*180/Math.PI,frame),
-    r:radius, opacity:1, fill:0
+    ...onRim(0,frame),
+    r:radius, opacity:1, fill:0, magneticWeight:ease((radius-30)/11.4)
   };
 }
 
@@ -145,7 +143,7 @@ function distribute(slot, frame) {
   const targetSlope = (nextHeading-targetHeading)*duration;
   // Ease the shared heading from rest into the existing settled-orbit speed.
   const heading = time**3*(targetHeading+(3*targetHeading-targetSlope)*(1-time));
-  const startRadius = staggeredBead(slot,orbitStart).r;
+  const startRadius = openingBead(orbitStart).r;
   const radius = startRadius+(targetRadius-startRadius)*Math.sqrt(spread);
   const angle = heading+slot*slotAngle*spread;
   return { ...onRim(angle,frame), r:radius, opacity:1, fill:0 };
@@ -172,7 +170,7 @@ for (let slot=0; slot<8; slot++) {
     if (frame < orbitStart) {
       for (let step=0;step<orbitSamplesPerFrame;step++) {
         const sampleFrame = frame+step/orbitSamplesPerFrame;
-        keys.push({t:sampleFrame/fps,...staggeredBead(slot,sampleFrame)});
+        keys.push({t:sampleFrame/fps,...openingBead(sampleFrame)});
       }
       continue;
     }
