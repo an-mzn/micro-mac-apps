@@ -42,8 +42,8 @@ function returnTime(time) {
   const framesIntoClosing = orbitStart-time*fps;
   if (framesIntoClosing <= 0) return lastFrame/fps-time;
   const remaining = 1-framesIntoClosing/orbitStart;
-  // Accelerate out of recollection, then ease back into the original end time.
-  const advance = .6*ease(framesIntoClosing/2)*remaining*remaining;
+  // Start the contraction at full speed, then ease back into the original end time.
+  const advance = .64*remaining*remaining;
   return recollectionTime+framesIntoClosing*(1-advance)/fps;
 }
 
