@@ -67,13 +67,14 @@ function ease(value) {
 }
 
 function staggeredBead(slot, frame) {
-  const elapsed = frame/30-.485-slot*.003;
-  const xOffset = (slot%4-1.5)*.75;
-  const yOffset = (Math.floor(slot/4)-.5)*1.25;
-  const radius = 30*ease(elapsed/.17)+12*ease((elapsed-.14)/.40);
+  const elapsed = frame/30-.484-slot*.003;
+  const align = 1-ease((frame-31)/8);
+  const xOffset = (slot%4-1.5)*.6*align;
+  const yOffset = (Math.floor(slot/4)-.5)*align;
+  const radius = 27*ease(elapsed/.16)+15*ease((elapsed-.16)/.42);
   return {
     x:center.x+xOffset,
-    y:center.y-ringRadii[frame]-6.2+yOffset,
+    y:center.y-ringRadii[frame]-7.0*align+yOffset,
     r:radius, opacity:1, fill:0
   };
 }
@@ -95,8 +96,11 @@ for (let slot=0; slot<8; slot++) {
       continue;
     }
     const [first,gap,r,count,fill] = arrangement(frame);
-    if (frame < 63 && slot >= count) {
-      keys.push({t:frame/fps,...staggeredBead(slot,frame),r});
+    if (frame < 63) {
+      // The unreleased circles share the trailing contour. Begin each move
+      // from there rather than holding a second, offset stack.
+      const angle = first + (slot < count ? slot*gap : 0);
+      keys.push({t:frame/fps,...onRim(angle,ringRadii[frame]),r,opacity:1,fill:0});
       continue;
     }
     const visible = slot<count;
