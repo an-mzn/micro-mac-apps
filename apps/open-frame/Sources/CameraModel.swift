@@ -174,6 +174,14 @@ final class CameraModel: ObservableObject {
         }
     }
 
+    func openAppleSetup() {
+        AVCaptureDeskViewApplication().present(
+            launchConfiguration: AVCaptureDeskViewApplication.LaunchConfiguration()
+        ) { [weak self] error in
+            if let error { Task { @MainActor in self?.status = error.localizedDescription } }
+        }
+    }
+
     func takeReference() {
         guard let frontCamera, let camera, active, !busy else { return }
         busy = true

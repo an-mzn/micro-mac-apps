@@ -8,7 +8,7 @@ Open Frame is a native SwiftUI and AVFoundation camera viewer for macOS 14 or la
 - Use **Camera** and **Format** to switch devices and capture formats. **Formats** lists every advertised video format, including entries with the same resolution, their pixel formats, reduced aspect ratios and supported frame-rate ranges.
 - Select **Compare** for an in-memory standard frame alongside the live selected feed. **Sample Standard** refreshes the reference from the built-in camera. It prefers an advertised 1080p format, then 720p, then falls back to an AVFoundation session preset. This baseline is a reproducible standard webcam configuration. FaceTime and Photo Booth can choose their own framing and effects.
 - Select **Full-Screen Preview** to enlarge the entire delivered frame. The renderer fits the whole pixel buffer with its pixel aspect ratio and letterboxes as needed.
-- On supported hardware, **Built-in Ultra-Wide** displays the setup-mode image that covers the widest available scene. Use **Built-in View** for conventional front-facing framing at the camera’s minimum zoom.
+- On supported hardware, **Built-in Ultra-Wide** displays the setup-mode image that covers the widest available scene. Use **Built-in View** for conventional front-facing framing at the camera’s minimum zoom. **Open Apple Setup** opens the separate system app so you can use its initial preview window.
 
 ## Find the greatest accessible coverage
 
