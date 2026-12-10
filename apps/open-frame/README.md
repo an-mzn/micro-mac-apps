@@ -8,7 +8,7 @@ Open Frame is a native SwiftUI and AVFoundation camera viewer for macOS 14 or la
 - Use **Camera** and **Format** to switch devices and capture formats. **Formats** lists every advertised video format, including entries with the same resolution, their pixel formats, reduced aspect ratios and supported frame-rate ranges.
 - Select **Compare** for an in-memory standard frame alongside the live selected feed. **Sample Standard** refreshes the reference from the built-in camera. It prefers an advertised 1080p format, then 720p, then falls back to an AVFoundation session preset. This baseline is a reproducible standard webcam configuration. FaceTime and Photo Booth can choose their own framing and effects.
 - Select **Full-Screen Preview** to enlarge the entire delivered frame. The renderer fits the whole pixel buffer with its pixel aspect ratio and letterboxes as needed.
-- On supported built-in Desk View hardware, **Full Ultra-Wide** displays the larger setup-mode image inside Open Frame. **Desk Crop** returns to the processed overhead view. **Apple Setup** opens the system setup window, which can show the ultra-wide view when direct access is unavailable. Compare these views visually against the standard reference because they use different projections.
+- On supported hardware, **Built-in Ultra-Wide** displays the setup-mode image that covers the widest available scene. Use **Built-in View** for conventional front-facing framing at the camera’s minimum zoom.
 
 ## Find the greatest accessible coverage
 
@@ -17,7 +17,7 @@ Open Frame is a native SwiftUI and AVFoundation camera viewer for macOS 14 or la
 3. Check or replace an estimate by clicking two matching landmarks in each image, in the same order. Choose points well separated on both axes. **Save & Next** records the two-axis measurement. Large deviations between automatic and manual results can indicate movement, lens distortion or a mismatched landmark.
 4. Compare **Width**, **Height** and **Area** in the results. The area ranking uses the product of the horizontal and vertical spans on the reference plane. **Show Best** displays the leading assessed format alongside the standard reference. If different formats lead on width and height, choose the framing that suits the subject. Percentages are relative scene spans, and an assessed subset provides a provisional ranking.
 
-The app starts with the full ultra-wide setup feed when supported, prioritizing the Mac’s built-in Desk View device. If Desk View is absent or fails to start, it opens the front-facing feed. The **Built-in View** button switches directly to that feed. On the MacBook Pro format family measured here, the built-in feed opens at 1552 × 1552. On other cameras, it starts with a provisional format near 4:3. Resolution and frame rate do not contribute to the measured ranking. Samples and measurements stay in memory until the camera is stopped, changed or resampled.
+The app starts with the full ultra-wide setup feed when supported, prioritizing the Mac’s built-in Desk View device. If the full ultra-wide feed is unavailable, it opens the front-facing feed. The **Built-in View** button switches directly to that feed. On the MacBook Pro format family measured here, the built-in feed opens at 1552 × 1552. On other cameras, it starts with a provisional format near 4:3. Resolution and frame rate do not contribute to the measured ranking. Samples and measurements stay in memory until the camera is stopped, changed or resampled.
 
 ## Camera API limits
 

@@ -146,7 +146,7 @@ struct CameraWindow: View {
                         panel("Standard reference", detail: model.reference.map { "\($0.dimensions) · \($0.ratio)" } ?? "Sample a standard frame") {
                             FrameView(frame: model.reference)
                         }
-                        panel(model.camera?.isDesk == true ? (model.current?.deskFraming == .ultraWide ? "Ultra-Wide · Live" : "Desk View · Live") :
+                        panel(model.camera?.isDesk == true ? "Ultra-Wide · Live" :
                                 model.best?.id == model.selectedMode ? "Best tested · Live" : "Selected format · Live",
                               detail: model.current.map { "\($0.dimensions) · \($0.ratio)" } ?? "") {
                             LiveFeed(state: model.live)
@@ -208,13 +208,7 @@ struct CameraWindow: View {
             .font(.callout)
             HStack(spacing: 8) {
                 if model.camera?.isDesk == true {
-                    Text(model.current?.deskFraming == .ultraWide ? "Ultra-wide camera setup feed" : "Desk View")
-                    if model.camera?.canSelectDeskFraming == true {
-                        Button(model.current?.deskFraming == .ultraWide ? "Desk Crop" : "Full Ultra-Wide", action: model.toggleDeskFraming)
-                            .disabled(!model.active || model.busy)
-                    }
-                    Button("Apple Setup", action: model.openAppleDeskView)
-                        .help("Open Apple’s Desk View setup window")
+                    Text("Full ultra-wide sensor view")
                     if let frontCamera = model.frontCamera, frontCamera.isBuiltIn {
                         Button("Built-in View") { model.changeCamera(frontCamera.id) }
                             .disabled(model.busy)
@@ -270,7 +264,7 @@ struct CameraWindow: View {
                 }
             }
             HStack {
-                Text(model.cameras.contains(where: \.isDesk) ? "Desk View is available as a separate camera." : "AVFoundation has not published a Desk View camera.")
+                Text(model.cameras.contains(where: \.isDesk) ? "Full ultra-wide preview is available." : "Full ultra-wide preview is unavailable on this camera.")
                     .font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 Button("Done") { showFormats = false }.keyboardShortcut(.defaultAction)
