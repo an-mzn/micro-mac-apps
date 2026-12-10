@@ -37,22 +37,18 @@ struct Mode: Identifiable, Hashable {
     var title: String { "\(width) × \(height)  ·  \(Self.ratio(width, height))  ·  \(code)  ·  #\(id + 1)" }
 }
 
-enum DeskFraming: Int {
-    // macOS 27.2.1's Desk View application requests these two modes.
-    case desk = 1
-    case ultraWide = 2
-}
-
 struct Camera: Identifiable {
+    // Apple's setup mode exposes the ultra-wide image before desk reprojection.
+    static let ultraWideSetupMode = 2
     let device: AVCaptureDevice
     let modes: [Mode]
     var id: String { device.uniqueID }
     var isDesk: Bool { device.deviceType == .deskViewCamera }
     var usesBuiltInTransport: Bool { device.transportType == 0x626c746e }
     var isBuiltIn: Bool { usesBuiltInTransport && !isDesk }
-    var name: String { device.localizedName }
-    var canSelectDeskFraming: Bool {
-        isDesk && usesBuiltInTransport && OFSupportsDeskViewMode(device, DeskFraming.ultraWide.rawValue)
+    var name: String { isDesk ? "Built-in Ultra-Wide" : device.localizedName }
+    var supportsUltraWideSetup: Bool {
+        isDesk && usesBuiltInTransport && OFSupportsDeskViewMode(device, Self.ultraWideSetupMode)
     }
 
     var standard: Mode? {
@@ -93,7 +89,7 @@ struct Camera: Identifiable {
         AVCaptureDevice.DiscoverySession(
             deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera, .deskViewCamera],
             mediaType: .video, position: .unspecified
-        ).devices.map(Camera.init).sorted {
+        ).devices.map(Camera.init).filter { !$0.isDesk || $0.supportsUltraWideSetup }.sorted {
             if $0.isBuiltIn != $1.isBuiltIn { return $0.isBuiltIn }
             if $0.isDesk != $1.isDesk { return !$0.isDesk }
             return $0.name.localizedStandardCompare($1.name) == .orderedAscending
@@ -109,7 +105,6 @@ struct VideoFrame {
     let fps: Double
     let centerStage: Bool
     let displayZoom: Double?
-    let deskFraming: DeskFraming?
     var dimensions: String { "\(image.width) × \(image.height)" }
     var ratio: String { Mode.ratio(image.width, image.height) }
 }
@@ -132,7 +127,6 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private let context = CIContext()
     private var input: AVCaptureDeviceInput?
     private var requested: Mode?
-    private var requestedDeskFraming: DeskFraming?
     private var savedDeskMode: Int?
     private var appliedDeskMode: Int?
     private var savedZoom: Double?
@@ -148,6 +142,7 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     private var events: [NSObjectProtocol] = []
     var onError: ((String) -> Void)?
     var onFrame: ((VideoFrame) -> Void)?
+    var onUltraWideUnavailable: (() -> Void)?
     private let delivery = DispatchSemaphore(value: 1)
 
     override init() {
@@ -167,14 +162,13 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         events.forEach(NotificationCenter.default.removeObserver)
     }
 
-    func select(_ camera: Camera, mode: Mode?, deskFraming: DeskFraming? = nil, firstFrame: @escaping (Result<VideoFrame, Error>) -> Void) {
+    func select(_ camera: Camera, mode: Mode?, firstFrame: @escaping (Result<VideoFrame, Error>) -> Void) {
         generationForUI += 1
         let token = generationForUI
         queue.async {
             self.generation = token
             self.pending = firstFrame
             self.requested = mode
-            self.requestedDeskFraming = camera.canSelectDeskFraming ? deskFraming : nil
             do {
                 try self.configure(camera.device, mode: mode)
                 if !self.session.isRunning { self.session.startRunning() }
@@ -257,11 +251,11 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
 
     private func configureFraming(_ device: AVCaptureDevice) {
         if device.deviceType == .deskViewCamera {
-            guard let framing = requestedDeskFraming else { return }
+            let mode = Camera.ultraWideSetupMode
             let previous = OFDeskViewMode(device)
-            if previous >= 0, previous != framing.rawValue, OFSetDeskViewMode(device, framing.rawValue) {
+            if previous >= 0, previous != mode, OFSetDeskViewMode(device, mode) {
                 if appliedDeskMode != previous { savedDeskMode = previous }
-                appliedDeskMode = framing.rawValue
+                appliedDeskMode = mode
             }
             let previousZoom = OFDeskViewZoom(device)
             if previousZoom.isFinite, previousZoom > 1.01, OFSetDeskViewZoom(device, 1) {
@@ -306,7 +300,6 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
             self.generation = token
             self.pending = nil
             self.requested = nil
-            self.requestedDeskFraming = nil
             self.restoreFraming()
             if self.session.isRunning { self.session.stopRunning() }
         }
@@ -327,6 +320,21 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         guard ProcessInfo.processInfo.systemUptime >= settled,
               let device = input?.device,
               let buffer = CMSampleBufferGetImageBuffer(sample) else { return }
+        if device.deviceType == .deskViewCamera && OFDeskViewMode(device) != Camera.ultraWideSetupMode {
+            let message = "The full ultra-wide feed is unavailable."
+            if pending != nil {
+                finish(.failure(CameraError.format(message)))
+            } else {
+                let token = generation
+                DispatchQueue.main.async {
+                    guard token == self.generationForUI else { return }
+                    self.onUltraWideUnavailable?()
+                }
+            }
+            restoreFraming()
+            session.stopRunning()
+            return
+        }
         let activeFormat = device.activeFormat
         if let requested {
             let size = CMVideoFormatDescriptionGetDimensions(activeFormat.formatDescription)
@@ -371,14 +379,12 @@ final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         } else {
             pixelAspect = 1
         }
-        let desk = device.deviceType == .deskViewCamera && device.transportType == 0x626c746e
         let zoom = device.deviceType == .builtInWideAngleCamera && device.transportType == 0x626c746e
             ? OFCameraZoom(device) * device.displayVideoZoomFactorMultiplier : .nan
         let frame = VideoFrame(image: pixels, mode: requested ?? Mode(index, activeFormat),
                                pixelAspect: pixelAspect, cameraID: device.uniqueID,
                                fps: fps, centerStage: device.isCenterStageActive,
-                               displayZoom: zoom.isFinite && zoom > 0 ? zoom : nil,
-                               deskFraming: desk ? DeskFraming(rawValue: OFDeskViewMode(device)) : nil)
+                               displayZoom: zoom.isFinite && zoom > 0 ? zoom : nil)
         if pending != nil { finish(.success(frame)) }
         let token = generation
         DispatchQueue.main.async {

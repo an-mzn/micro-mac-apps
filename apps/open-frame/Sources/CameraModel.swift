@@ -13,7 +13,6 @@ final class CameraModel: ObservableObject {
     @Published private(set) var cameras = Camera.discover()
     @Published private(set) var selectedID = ""
     @Published private(set) var selectedMode = -1
-    @Published private(set) var deskFraming: DeskFraming = .ultraWide
     @Published private(set) var active = false
     @Published private(set) var busy = false
     @Published private(set) var status = ""
@@ -34,9 +33,7 @@ final class CameraModel: ObservableObject {
     var frontCamera: Camera? { cameras.first(where: \.isBuiltIn) ?? cameras.first { !$0.isDesk } }
 
     private var startupCamera: Camera? {
-        cameras.first { $0.isDesk && $0.usesBuiltInTransport && !$0.modes.isEmpty } ??
-            cameras.first { $0.isDesk && !$0.modes.isEmpty } ??
-            frontCamera ?? cameras.first
+        cameras.first { $0.isDesk && !$0.modes.isEmpty } ?? frontCamera
     }
 
     var best: Mode? {
@@ -64,6 +61,7 @@ final class CameraModel: ObservableObject {
             }
         }
         capture.onError = { [weak self] in self?.status = $0 }
+        capture.onUltraWideUnavailable = { [weak self] in self?.fallBackFromUltraWide() }
         for name in [AVCaptureDevice.wasConnectedNotification, AVCaptureDevice.wasDisconnectedNotification] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) {
                 [weak self] _ in Task { @MainActor in self?.refresh() }
@@ -103,7 +101,7 @@ final class CameraModel: ObservableObject {
             return
         }
         active = true
-        load(camera, mode, fallBackFromDeskView: preferStartupCamera && camera.isDesk)
+        load(camera, mode)
     }
 
     func finishOnQuit() { capture.stop(waitForRestoration: true) }
@@ -148,17 +146,17 @@ final class CameraModel: ObservableObject {
         if active { load(camera, mode) }
     }
 
-    private func load(_ camera: Camera, _ mode: Mode, fallBackFromDeskView: Bool = false) {
+    private func load(_ camera: Camera, _ mode: Mode) {
         live.frame = nil
         current = nil
         status = "Switching to format #\(mode.id + 1)…"
-        capture.select(camera, mode: mode, deskFraming: camera.isDesk ? deskFraming : nil) { [weak self] result in
+        capture.select(camera, mode: mode) { [weak self] result in
             switch result {
             case .success: self?.status = ""
             case .failure(let error):
                 guard let self else { return }
-                if fallBackFromDeskView, let frontCamera = self.frontCamera, frontCamera.preferredMode != nil {
-                    self.changeCamera(frontCamera.id)
+                if camera.isDesk {
+                    self.fallBackFromUltraWide()
                 } else {
                     self.status = error.localizedDescription
                 }
@@ -166,18 +164,13 @@ final class CameraModel: ObservableObject {
         }
     }
 
-    func toggleDeskFraming() {
-        guard active, !busy, let camera, camera.canSelectDeskFraming,
-              let mode = camera.modes.first(where: { $0.id == selectedMode }) else { return }
-        deskFraming = (current?.deskFraming ?? deskFraming) == .ultraWide ? .desk : .ultraWide
-        load(camera, mode)
-    }
-
-    func openAppleDeskView() {
-        let launcher = AVCaptureDeskViewApplication()
-        let configuration = AVCaptureDeskViewApplication.LaunchConfiguration()
-        launcher.present(launchConfiguration: configuration) { [weak self] error in
-            if let error { Task { @MainActor in self?.status = error.localizedDescription } }
+    private func fallBackFromUltraWide() {
+        guard camera?.isDesk == true else { return }
+        if let frontCamera, frontCamera.preferredMode != nil {
+            changeCamera(frontCamera.id)
+        } else {
+            stop()
+            status = "The full ultra-wide feed is unavailable."
         }
     }
 
