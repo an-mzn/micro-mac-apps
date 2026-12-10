@@ -1,0 +1,19 @@
+name: OpenFrame
+options:
+  deploymentTarget:
+    macOS: "14.0"
+targets:
+  OpenFrame:
+    type: application
+    platform: macOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_NAME: Open Frame
+        PRODUCT_BUNDLE_IDENTIFIER: uk.co.ayanmamun.openframe
+        INFOPLIST_FILE: Info.plist
+        SWIFT_VERSION: 5.0
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/CameraControls.h
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_ENTITLEMENTS: OpenFrame.entitlements
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
