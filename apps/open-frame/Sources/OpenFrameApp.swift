@@ -146,7 +146,7 @@ struct CameraWindow: View {
                         panel("Standard reference", detail: model.reference.map { "\($0.dimensions) · \($0.ratio)" } ?? "Sample a standard frame") {
                             FrameView(frame: model.reference)
                         }
-                        panel(model.camera?.isDesk == true ? "Ultra-Wide · Live" :
+                        panel(model.camera?.isDesk == true ? "Setup Preview · Live" :
                                 model.best?.id == model.selectedMode ? "Best tested · Live" : "Selected format · Live",
                               detail: model.current.map { "\($0.dimensions) · \($0.ratio)" } ?? "") {
                             LiveFeed(state: model.live)
@@ -208,7 +208,9 @@ struct CameraWindow: View {
             .font(.callout)
             HStack(spacing: 8) {
                 if model.camera?.isDesk == true {
-                    Text("Full ultra-wide sensor view")
+                    Text("Ultra-wide setup preview")
+                    Button("Open Apple Setup", action: model.openAppleSetup)
+                        .help("Open the system Desk View setup window")
                     if let frontCamera = model.frontCamera, frontCamera.isBuiltIn {
                         Button("Built-in View") { model.changeCamera(frontCamera.id) }
                             .disabled(model.busy)
