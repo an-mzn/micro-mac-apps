@@ -11,6 +11,7 @@ These are just a few of the small tools in the collection. There’s more to exp
 - [Usage](apps/usage/README.md) — tracks Codex, Claude Code, and Google Antigravity allowances in the menu bar and widgets. [MIT licence](apps/usage/LICENSE).
 - [Corner Match](apps/corner-match/README.md) — native window corners for InDesign.
 - [FocusBar](apps/focus-bar/README.md) — a menu bar reminder for your current focus.
+- [Open Frame](apps/open-frame/README.md) — previews the full ultra-wide MacBook camera feed and compares supported formats.
 - [Keyboard Power](apps/keyboard-power/README.md) — adjusts keyboard backlight inactivity by power source.
 - [Adobe Appearance Sync](apps/indesign-appearance-sync/README.md) — follows the macOS appearance in InDesign, Illustrator, and Photoshop.
 
