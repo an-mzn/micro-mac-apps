@@ -42,6 +42,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         ?? "7FVL4J2UZ9.com.an-mzn.codex-usage"
     private lazy var storage = makeStorage()
     private var config = Configuration()
+    private let notch = NotchIntegration()
     private var snapshotChecks: [UUID: Date] = [:]
     private var widgetReloadPending = false
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -69,14 +70,14 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         let retry: Date
     }
     private struct WidgetAllowanceState: Equatable {
-        let remaining: Int?
+        let period: AllowancePeriod
+        let remaining: Int
         let reset: Date?
     }
     private struct WidgetProfileState: Equatable {
         let id: UUID
         let label: String
-        let fiveHour: WidgetAllowanceState
-        let weekly: WidgetAllowanceState
+        let allowances: [WidgetAllowanceState]
         let resetCount: Int?
         let googleQuotas: [Window]
         let amounts: [UsageAmount]
@@ -182,12 +183,42 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             self?.updateIcon()
             self?.schedule()
         }
+        notch.onChange = { [weak self] in self?.refreshOpenMenuContents() }
+        notch.onRefresh = { [weak self] in self?.refreshAll() }
+        notch.onQuit = { NSApp.terminate(nil) }
+        notch.publish(config.profiles)
+        if notch.available && !UserDefaults.standard.bool(forKey: "notchLoginMigrated") {
+            // The original notch was launched at login. The host owns login
+            // registration after migration so there is one start entry.
+            if UserDefaults(suiteName: "com.vinz.codenotch")?.bool(forKey: "launchAtLogin") == true,
+               SMAppService.mainApp.status != .enabled {
+                try? SMAppService.mainApp.register()
+            }
+            UserDefaults.standard.set(true, forKey: "notchLoginMigrated")
+        }
+        notch.start()
         schedule()
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        notch.stop()
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        settings()
+        return true
+    }
+
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard urls.contains(where: { $0.scheme == "codex-usage" && $0.host == "refresh" }) else { return }
-        refreshAll()
+        for url in urls where url.scheme == "codex-usage" {
+            switch url.host {
+            case "refresh": refreshAll()
+            case "settings":
+                settings()
+                if url.path == "/notch" { settingsTabs?.selectedTabViewItemIndex = 2 }
+            default: break
+            }
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -362,6 +393,32 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         if let loginID {
             action("Show Sign-In", #selector(showSignIn), in: menu)
             action("Cancel Sign-In", #selector(cancelSignIn), in: menu, id: loginID)
+        }
+        if notch.available {
+            let integrations = NSMenu()
+            for reading in notch.readings {
+                let account = NSMenu()
+                if let plan = reading.plan { info(plan, in: account, color: .secondaryLabelColor) }
+                if reading.stale { info("Last available reading", in: account, color: .secondaryLabelColor) }
+                for window in reading.windows {
+                    let value = window.usedFraction.map { "\(Int(max(0, min(100, (1 - $0) * 100)).rounded()))% left" }
+                        ?? window.detail ?? "Unavailable"
+                    info("\(window.label) · \(value)", in: account)
+                }
+                if account.items.isEmpty { info("No reading available", in: account, color: .secondaryLabelColor) }
+                let entry = NSMenuItem(title: reading.name, action: nil, keyEquivalent: "")
+                entry.submenu = account
+                integrations.addItem(entry)
+            }
+            if integrations.items.isEmpty { info("Waiting for readings", in: integrations, color: .secondaryLabelColor) }
+            let entry = NSMenuItem(title: "Additional integrations", action: nil, keyEquivalent: "")
+            entry.submenu = integrations
+            menu.addItem(entry)
+            let toggle = NSMenuItem(title: "Show notch", action: #selector(toggleNotch), keyEquivalent: "")
+            toggle.target = self
+            toggle.state = notch.enabled ? .on : .off
+            menu.addItem(toggle)
+            action("Notch & integrations settings…", #selector(openNotchSettings), in: menu)
         }
         action("Settings…", #selector(settings), in: menu, key: ",")
         action("Quit Usage", #selector(quit), in: menu, key: "q")
@@ -610,6 +667,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             || widgetProfileStates(config) != widgetProfileStates(next)
         try storage.save(next)
         config = next
+        notch.publish(config.profiles)
         storageProblem = false
         rebuildAccountSettingsPage()
         if widgetDataChanged {
@@ -630,13 +688,12 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
     private func widgetProfileStates(_ configuration: Configuration) -> [WidgetProfileState] {
         configuration.profiles.map { profile in
             let windows = profile.snapshot?.windows ?? []
-            let fiveHour = windows.first { $0.minutes == 300 }
-            let weekly = windows.first { $0.minutes == 10_080 }
             return WidgetProfileState(
                 id: profile.id,
                 label: profile.label,
-                fiveHour: WidgetAllowanceState(remaining: fiveHour?.remaining, reset: fiveHour?.reset),
-                weekly: WidgetAllowanceState(remaining: weekly?.remaining, reset: weekly?.reset),
+                allowances: Window.widgetAllowances(in: windows).map { period, window in
+                    WidgetAllowanceState(period: period, remaining: window.remaining, reset: window.reset)
+                },
                 resetCount: profile.snapshot?.bankedResetCount,
                 googleQuotas: profile.antigravitySnapshotPath == nil ? [] : Array(windows.prefix(2)),
                 amounts: Array((profile.snapshot?.amounts ?? []).prefix(2))
@@ -776,8 +833,10 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
     }
 
     @objc func refreshAll() {
+        notch.refresh()
         guard cli != nil || config.profiles.contains(where: { $0.localSnapshotPath != nil }) else {
-            alert("CLI unavailable", "Select a Codex executable in Settings."); return
+            if !notch.available { alert("CLI unavailable", "Select a Codex executable in Settings.") }
+            return
         }
         if !refreshBatch.isEmpty {
             guard !manualRefreshActive, !manualRefreshPending else { return }
@@ -1283,10 +1342,26 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         let accountsItem = NSTabViewItem(viewController: pageController(title: "Accounts", view: accountsPage))
         accountsItem.label = "Accounts"
         accountsItem.image = NSImage(systemSymbolName: "person.2", accessibilityDescription: nil)
+        let notchToggle = NSButton(checkboxWithTitle: "Show notch at screen edge", target: self,
+                                   action: #selector(changeNotch(_:)))
+        notchToggle.state = notch.enabled ? .on : .off
+        notchToggle.isEnabled = notch.available
+        let advanced = NSButton(title: "Notch & integrations settings…", target: self,
+                                action: #selector(openNotchSettings))
+        advanced.isEnabled = notch.available
+        let credit = NSTextField(wrappingLabelWithString: "Notch technology based on Codenotch by Vinz (MIT licence).")
+        credit.textColor = .secondaryLabelColor
+        let source = NSButton(title: "Original project on GitHub", target: self,
+                              action: #selector(openNotchCredits))
+        let notchPage = settingsPage([notchToggle, advanced, credit, source])
+        let notchItem = NSTabViewItem(viewController: pageController(title: "Notch", view: notchPage))
+        notchItem.label = "Notch"
+        notchItem.image = NSImage(systemSymbolName: "rectangle.righthalf.inset.filled", accessibilityDescription: nil)
         let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
         tabs.addTabViewItem(generalItem)
         tabs.addTabViewItem(accountsItem)
+        tabs.addTabViewItem(notchItem)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 500),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Usage"
@@ -1299,6 +1374,23 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         installApplicationMenu()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func changeNotch(_ sender: NSButton) {
+        notch.enabled = sender.state == .on
+        if notch.enabled { notch.start() }
+    }
+
+    @objc private func toggleNotch() {
+        notch.enabled.toggle()
+        if notch.enabled { notch.start() }
+        refreshOpenMenuContents()
+    }
+
+    @objc private func openNotchSettings() { notch.openSettings() }
+
+    @objc private func openNotchCredits() {
+        NSWorkspace.shared.open(URL(string: "https://github.com/vinzdg/codenotch")!)
     }
 
     private func installApplicationMenu() {

@@ -38,6 +38,33 @@ final class UsageCoreTests: XCTestCase {
         try? FileManager.default.removeItem(at: storage.root)
     }
 
+    func testWidgetAllowancesUseOnlyReportedPeriodsInDisplayOrder() {
+        func window(_ minutes: Int?) -> Window {
+            Window(id: "codex:\(minutes ?? 0)", bucket: "Codex", slot: "Primary",
+                   minutes: minutes, used: 25, reset: Date(timeIntervalSince1970: 1_700_000_000))
+        }
+
+        let fiveHour = window(300)
+        let weekly = window(10_080)
+        let monthly = window(43_200)
+        let cases: [([Window], [Window])] = [
+            ([window(nil), window(1440)], []),
+            ([fiveHour], [fiveHour]),
+            ([weekly], [weekly]),
+            ([monthly], [monthly]),
+            ([weekly, fiveHour], [fiveHour, weekly]),
+            ([monthly, fiveHour], [fiveHour, monthly]),
+            ([monthly, weekly], [weekly, monthly]),
+            ([monthly, weekly, fiveHour], [fiveHour, weekly, monthly]),
+            ([window(40_320)], [window(40_320)]),
+            ([window(44_640)], [window(44_640)])
+        ]
+        for (reported, expected) in cases {
+            XCTAssertEqual(Window.widgetAllowances(in: reported).map(\.window), expected)
+        }
+        XCTAssertEqual(Window.widgetAllowances(in: [monthly]).map(\.period), [.monthly])
+    }
+
     func testMostAvailableUsesWeeklyOnlyWhenFiveHourWindowIsAbsent() {
         let identity = Identity(account: Account(type: "chatgpt", email: nil, planType: nil, workspaceName: nil),
                                 workspaceID: nil)

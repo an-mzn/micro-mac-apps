@@ -30,6 +30,20 @@ public struct Identity: Codable, Equatable {
     }
 }
 
+public enum AllowancePeriod: CaseIterable {
+    case fiveHour
+    case weekly
+    case monthly
+
+    fileprivate var durations: [Int] {
+        switch self {
+        case .fiveHour: return [300]
+        case .weekly: return [10_080]
+        case .monthly: return [40_320, 43_200, 44_640]
+        }
+    }
+}
+
 public struct Window: Codable, Equatable {
     public let id: String
     public let bucket: String
@@ -44,11 +58,19 @@ public struct Window: Codable, Equatable {
 
     public var remaining: Int { Int(max(0, min(100, 100 - used)).rounded()) }
 
+    public static func widgetAllowances(in windows: [Window]) -> [(period: AllowancePeriod, window: Window)] {
+        AllowancePeriod.allCases.compactMap { period in
+            windows.first { window in
+                window.minutes.map(period.durations.contains) ?? false
+            }.map { (period, $0) }
+        }
+    }
+
     public var title: String {
         let duration: String
         switch minutes {
         case 10_080: duration = "Weekly"
-        case let value? where [40_320, 43_200, 44_640].contains(value):
+        case let value? where AllowancePeriod.monthly.durations.contains(value):
             duration = "Monthly (\(value / 1440) days)"
         case let value? where value > 0 && value % 1440 == 0: duration = "\(value / 1440) days"
         case let value? where value > 0 && value % 60 == 0: duration = "\(value / 60) hours"

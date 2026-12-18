@@ -11,6 +11,25 @@ private struct Allowance: Identifiable {
     let title: String
     let remaining: Int
     let reset: Date?
+    var period: AllowancePeriod? = nil
+}
+
+private extension AllowancePeriod {
+    var title: String {
+        switch self {
+        case .fiveHour: return "5 hours"
+        case .weekly: return "Weekly"
+        case .monthly: return "Monthly"
+        }
+    }
+
+    var compactTitle: String {
+        switch self {
+        case .fiveHour: return "5h"
+        case .weekly: return "Wk"
+        case .monthly: return "Mo"
+        }
+    }
 }
 
 private struct AccountReading: Identifiable {
@@ -22,8 +41,7 @@ private struct AccountReading: Identifiable {
     let amounts: [UsageAmount]
     let isAntigravity: Bool
     let quotas: [Allowance]
-    let fiveHour: Allowance?
-    let weekly: Allowance?
+    let allowances: [Allowance]
     let resetCount: Int?
 
     init(profile: Profile) {
@@ -39,14 +57,12 @@ private struct AccountReading: Identifiable {
         quotas = isAntigravity ? windows.prefix(2).map {
             Allowance(id: $0.id, title: $0.bucket, remaining: $0.remaining, reset: $0.reset)
         } : []
-        fiveHour = windows.first(where: { $0.minutes == 300 }).map {
-            Allowance(id: $0.id, title: "5h", remaining: $0.remaining, reset: $0.reset)
-        }
-        weekly = windows.first(where: { $0.minutes == 10_080 }).map {
-            Allowance(id: $0.id, title: "Week", remaining: $0.remaining, reset: $0.reset)
+        allowances = Window.widgetAllowances(in: windows).map { period, window in
+            Allowance(id: window.id, title: period.title, remaining: window.remaining, reset: window.reset, period: period)
         }
     }
-    init(id: UUID, label: String, fiveHour: Allowance?, weekly: Allowance?) {
+
+    init(id: UUID, label: String, allowances: [Allowance]) {
         self.id = id
         self.label = label
         self.isClaude = false
@@ -55,11 +71,9 @@ private struct AccountReading: Identifiable {
         self.amounts = []
         self.isAntigravity = false
         self.quotas = []
-        self.fiveHour = fiveHour
-        self.weekly = weekly
+        self.allowances = allowances
         self.resetCount = nil
     }
-    var hasUsage: Bool { fiveHour != nil || weekly != nil }
 }
 
 private struct UsageEntry: TimelineEntry {
@@ -92,8 +106,10 @@ private enum ResetCountdown {
 private struct UsageProvider: TimelineProvider {
     func placeholder(in context: Context) -> UsageEntry {
         UsageEntry(date: .now, accounts: [AccountReading(id: UUID(), label: "Personal",
-            fiveHour: Allowance(id: "5h", title: "5h", remaining: 78, reset: nil),
-            weekly: Allowance(id: "week", title: "Week", remaining: 64, reset: nil))], refreshed: .now, status: nil)
+            allowances: [
+                Allowance(id: "5h", title: "5 hours", remaining: 78, reset: nil, period: .fiveHour),
+                Allowance(id: "week", title: "Weekly", remaining: 64, reset: nil, period: .weekly)
+            ])], refreshed: .now, status: nil)
     }
     func getSnapshot(in context: Context, completion: @escaping (UsageEntry) -> Void) { completion(read()) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<UsageEntry>) -> Void) {
@@ -101,7 +117,7 @@ private struct UsageProvider: TimelineProvider {
         let horizon = entry.date.addingTimeInterval(3600)
         var dates = Set<Date>()
         for account in entry.accounts.prefix(3) {
-            for reset in ([account.fiveHour?.reset, account.weekly?.reset] + account.quotas.map(\.reset)).compactMap({ $0 }) {
+            for reset in (account.allowances + account.quotas).compactMap(\.reset) {
                 var date = entry.date
                 while let boundary = ResetCountdown.nextChange(reset: reset, after: date), boundary > date {
                     guard boundary < horizon else { break }
@@ -135,7 +151,7 @@ struct UsageWidget: Widget {
             UsageWidgetView(entry: entry).containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("Usage")
-        .description("See your remaining 5-hour and weekly Codex allowance.")
+        .description("See your remaining usage across reported reset windows.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }
@@ -173,12 +189,11 @@ private struct UsageWidgetView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else if let account = entry.accounts.first {
-                HStack(alignment: .center, spacing: 16) {
-                    SplitAllowanceRing(fiveHour: account.fiveHour, weekly: account.weekly, size: 46)
+                HStack(alignment: .center, spacing: 8) {
+                    SplitAllowanceRing(allowances: account.allowances, size: 38)
                     VStack(alignment: .leading, spacing: 4) {
                         accountName(account, size: 13)
-                        if !account.isGrok { compactAllowance(account.fiveHour, title: "5h") }
-                        compactAllowance(account.weekly, title: "Wk")
+                        compactAllowances(account)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: .infinity, alignment: .center)
@@ -203,12 +218,9 @@ private struct UsageWidgetView: View {
                                 quotaSummary(account)
                             } else {
                                 HStack(spacing: 5) {
-                                    SplitAllowanceRing(fiveHour: account.fiveHour, weekly: account.weekly, size: 30)
+                                    SplitAllowanceRing(allowances: account.allowances, size: 26)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        if account.fiveHour != nil {
-                                            compactAllowance(account.fiveHour, title: "5h")
-                                        }
-                                        compactAllowance(account.weekly, title: "Wk")
+                                        compactAllowances(account)
                                     }
                                 }
                             }
@@ -249,10 +261,13 @@ private struct UsageWidgetView: View {
                                     allowanceColumn(quota, title: quota.title)
                                 }
                             } else {
-                                if let fiveHour = account.fiveHour {
-                                    allowanceColumn(fiveHour, title: "5 hours")
+                                if account.allowances.isEmpty {
+                                    allowanceColumn(nil, title: "Allowance")
+                                } else {
+                                    ForEach(account.allowances) { allowance in
+                                        allowanceColumn(allowance, title: allowance.title)
+                                    }
                                 }
-                                allowanceColumn(account.weekly, title: "Weekly")
                             }
                         }
                         .frame(height: 76)
@@ -372,34 +387,45 @@ private struct UsageWidgetView: View {
     }
 
     @ViewBuilder
-    private func compactAllowance(_ allowance: Allowance?, title: String) -> some View {
-        if let allowance {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 3) {
-                    Text(title).font(.system(size: 9, weight: .medium, design: .rounded)).foregroundStyle(Color.primary.opacity(0.9))
-                    Text("\(allowance.remaining)%")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                        .layoutPriority(1)
-                }
-                if let reset = allowance.reset {
-                    Text(resetTimeLeft(reset))
-                        .lineLimit(1).minimumScaleFactor(0.75)
-                        .font(.system(size: 9, weight: .medium, design: .rounded))
-                        .foregroundStyle(Color.primary.opacity(0.9))
-                }
-            }
+    private func compactAllowances(_ account: AccountReading) -> some View {
+        if account.allowances.isEmpty {
+            Text("No limit reported")
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
         } else {
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 3) {
-                    Text(title).font(.system(size: 9, weight: .medium, design: .rounded)).foregroundStyle(Color.primary.opacity(0.9))
-                    Text("—").font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(Color.primary.opacity(0.72))
+            ForEach(account.allowances) { allowance in
+                let reset = allowance.reset.map(resetTimeLeft)
+                ViewThatFits(in: .horizontal) {
+                    compactAllowanceLine(allowance, reset: reset)
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 0) {
+                        compactAllowanceLine(allowance, reset: nil)
+                        if let reset {
+                            Text(reset)
+                                .font(.system(size: 8, weight: .medium))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
-                Text("Unavailable").font(.system(size: 9, weight: .medium, design: .rounded)).foregroundStyle(Color.primary.opacity(0.72))
-                    .lineLimit(1).minimumScaleFactor(0.75)
             }
         }
     }
+
+    private func compactAllowanceLine(_ allowance: Allowance, reset: String?) -> some View {
+        HStack(spacing: 2) {
+            Text(allowance.period?.compactTitle ?? allowance.title)
+                .font(.system(size: 8, weight: .medium))
+            Text("\(allowance.remaining)%")
+                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+            if let reset {
+                Text(reset)
+                    .font(.system(size: 8, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .lineLimit(1)
+    }
+
     private func allowanceColumn(_ allowance: Allowance?, title: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title.uppercased()).lineLimit(1).truncationMode(.middle)
@@ -415,15 +441,11 @@ private struct UsageWidgetView: View {
                             .frame(width: proxy.size.width * CGFloat(allowance.remaining) / 100)
                     }
                 }.frame(height: 4)
-                HStack(spacing: 2) {
-                    if let reset = allowance.reset {
-                        Text("Resets in")
-                        Text(resetTimeLeft(reset)).lineLimit(1).minimumScaleFactor(0.75)
-                    } else {
-                        Text("Reset time unavailable").lineLimit(1).minimumScaleFactor(0.75)
-                    }
-                }
-                .font(.system(size: 9, weight: .medium, design: .rounded)).foregroundStyle(Color.primary.opacity(0.9))
+                Text(allowance.reset.map { "Resets in \(resetTimeLeft($0))" } ?? "Reset time unavailable")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.primary.opacity(0.9))
             } else {
                 Text("—").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(Color.primary.opacity(0.72))
                 Capsule().fill(.quaternary).frame(height: 4)
@@ -459,16 +481,21 @@ private struct UsageWidgetView: View {
 }
 
 private struct SplitAllowanceRing: View {
-    let fiveHour: Allowance?
-    let weekly: Allowance?
+    let allowances: [Allowance]
     let size: CGFloat
     var body: some View {
         ZStack {
-            if fiveHour == nil, let weekly {
-                segment(weekly, from: 180, to: -180)
+            if let allowance = allowances.first, allowances.count == 1 {
+                segment(allowance, from: 180, to: -180)
+            } else if allowances.count == 2, allowances.first?.period == .fiveHour {
+                segment(allowances[0], from: 221, to: 319)
+                segment(allowances[1], from: 197, to: -17)
             } else {
-                segment(fiveHour, from: 221, to: 319)
-                segment(weekly, from: 197, to: -17)
+                ForEach(Array(allowances.enumerated()), id: \.element.id) { index, allowance in
+                    let span = 360.0 / Double(allowances.count)
+                    let start = -90 + (Double(index) + 0.5) * span
+                    segment(allowance, from: start - 8, to: start - span + 8)
+                }
             }
             RoundedRectangle(cornerRadius: size * 0.04)
                 .fill(Color.primary.opacity(0.8))
@@ -481,15 +508,14 @@ private struct SplitAllowanceRing: View {
     }
 
     private var ringAccessibilityLabel: String {
-        let five = fiveHour.map { "5-hour allowance \($0.remaining) percent" } ?? "5-hour allowance unavailable"
-        let week = weekly.map { "weekly allowance \($0.remaining) percent" } ?? "weekly allowance unavailable"
-        return "\(five), \(week)"
+        if allowances.isEmpty { return "No limit reported" }
+        return allowances.map { "\($0.title) allowance \($0.remaining) percent" }.joined(separator: ", ")
     }
 
-    private func segment(_ allowance: Allowance?, from start: Double, to end: Double) -> some View {
+    private func segment(_ allowance: Allowance, from start: Double, to end: Double) -> some View {
         let style = StrokeStyle(lineWidth: size * 0.065, lineCap: .round)
         let track = RingArc(start: start, end: end)
-        let fraction = Double(allowance?.remaining ?? 0) / 100
+        let fraction = Double(allowance.remaining) / 100
         return track.stroke(.quaternary, style: style)
             .overlay {
                 RingArc(start: start, end: start + (end - start) * fraction)

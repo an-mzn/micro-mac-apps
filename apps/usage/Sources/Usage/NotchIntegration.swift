@@ -1,0 +1,155 @@
+import AppKit
+import UsageCore
+
+/// Usage owns the lifecycle of the bundled provider/overlay engine. The helper
+/// has its historical bundle ID to preserve its existing preferences, sessions
+/// and credential permissions.
+final class NotchIntegration: NSObject {
+    private let identifier = "com.vinz.codenotch"
+    private let notification = DistributedNotificationCenter.default()
+    private let prefix = "com.an-mzn.usage.notch."
+    private let defaults = UserDefaults.standard
+    private var running: NSRunningApplication?
+    private var launching = false
+    private var terminating = false
+    private var observation: NSObjectProtocol?
+    private var pendingSettings = false
+    private var pendingRefresh = false
+    var onChange: (() -> Void)?
+    var onRefresh: (() -> Void)?
+    var onQuit: (() -> Void)?
+
+    private var bundleURL: URL {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/Usage Notch.app")
+    }
+
+    var available: Bool { FileManager.default.fileExists(atPath: bundleURL.path) }
+
+    var enabled: Bool {
+        get { defaults.object(forKey: "notchEnabled") as? Bool ?? true }
+        set {
+            defaults.set(newValue, forKey: "notchEnabled")
+            send(newValue ? "show" : "hide")
+        }
+    }
+
+    private var bridgeFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Usage/Integration", isDirectory: true)
+    }
+
+    struct Reading: Codable {
+        let id: String
+        let name: String
+        let provider: String
+        let account: String?
+        let plan: String?
+        let windows: [Window]
+        let stale: Bool
+
+        struct Window: Codable {
+            let id: String
+            let label: String
+            let usedFraction: Double?
+            let resetsAt: Date?
+            let duration: Double?
+            let detail: String?
+        }
+    }
+
+    func start() {
+        guard available, !launching, running?.isTerminated != false else { return }
+        if observation == nil {
+            observation = notification.addObserver(forName: Notification.Name(prefix + "ready"),
+                                                   object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                self.send(self.enabled ? "show" : "hide")
+                if self.pendingSettings { self.pendingSettings = false; self.send("settings") }
+                if self.pendingRefresh { self.pendingRefresh = false; self.send("refresh") }
+                self.onChange?()
+            }
+            notification.addObserver(self, selector: #selector(engineChanged(_:)), name: Notification.Name(prefix + "readings"), object: nil)
+            notification.addObserver(self, selector: #selector(refreshRequested(_:)), name: Notification.Name(prefix + "refreshUsage"), object: nil)
+            notification.addObserver(self, selector: #selector(quitRequested(_:)), name: Notification.Name(prefix + "quitUsage"), object: nil)
+        }
+        launching = true
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        configuration.addsToRecentItems = false
+        configuration.createsNewApplicationInstance = true
+        configuration.arguments = ["--usage-managed", "--usage-parent-pid", String(ProcessInfo.processInfo.processIdentifier),
+                                   enabled ? "--usage-notch-on" : "--usage-notch-off"]
+        NSWorkspace.shared.openApplication(at: bundleURL, configuration: configuration) { [weak self] application, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.launching = false
+                if self.terminating { application?.terminate(); return }
+                self.running = application
+                self.onChange?()
+            }
+        }
+    }
+
+    @objc private func engineChanged(_ message: Notification) { onChange?() }
+    @objc private func refreshRequested(_ message: Notification) { onRefresh?() }
+    @objc private func quitRequested(_ message: Notification) { onQuit?() }
+
+    func stop() {
+        terminating = true
+        send("quit")
+        running?.terminate()
+        if let observation { notification.removeObserver(observation) }
+        notification.removeObserver(self)
+    }
+
+    func openSettings() {
+        if running?.isTerminated != false { pendingSettings = true; start() }
+        else { send("settings") }
+    }
+
+    func refresh() {
+        if running?.isTerminated != false { pendingRefresh = true; start() }
+        else { send("refresh") }
+    }
+
+    private func send(_ command: String) {
+        notification.postNotificationName(Notification.Name(prefix + command), object: nil,
+                          userInfo: nil, options: .deliverImmediately)
+    }
+
+    func publish(_ profiles: [Profile]) {
+        let readings = profiles.map { profile in
+            let windows = (profile.snapshot?.windows ?? []).map {
+                Reading.Window(id: $0.id, label: $0.title, usedFraction: $0.used / 100,
+                               resetsAt: $0.reset, duration: $0.minutes.map { Double($0 * 60) }, detail: nil)
+            }
+            let amounts = (profile.snapshot?.amounts ?? []).enumerated().map { index, amount in
+                Reading.Window(id: "amount-\(index)", label: amount.label, usedFraction: nil,
+                               resetsAt: nil, duration: nil, detail: amount.displayValue)
+            }
+            return Reading(id: profile.id.uuidString, name: profile.label,
+                    provider: profile.usesCodexCLI ? "openai" : profile.identity.account.type,
+                    account: profile.identity.account.email, plan: profile.identity.account.planType,
+                    windows: windows + amounts, stale: profile.snapshot == nil)
+        }
+        do {
+            try FileManager.default.createDirectory(at: bridgeFolder, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            let url = bridgeFolder.appendingPathComponent("usage-readings.json")
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            let data = try encoder.encode(readings)
+            guard (try? Data(contentsOf: url)) != data else { return }
+            try data.write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            send("profiles")
+        } catch { /* Existing Usage data remains available if the bridge cannot be written. */ }
+    }
+
+    var readings: [Reading] {
+        let url = bridgeFolder.appendingPathComponent("notch-readings.json")
+        guard let data = try? Data(contentsOf: url),
+              let values = try? JSONDecoder().decode([Reading].self, from: data) else { return [] }
+        return values
+    }
+}

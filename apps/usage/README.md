@@ -1,6 +1,6 @@
 # Usage
 
-Usage is a native macOS menu bar app and widget for tracking remaining Codex, Claude Code, Google Antigravity, and Grok allowance across accounts. It shows the last successful reading for each profile.
+Usage is a native macOS menu bar app and widget for tracking remaining Codex, Claude Code, Google Antigravity, and Grok allowance across accounts. It shows the last successful reading for each profile. Usage also bundles the Codenotch provider and session engine by Vinz (MIT), with an optional edge notch, the full integration settings and detailed usage in its menu. Open Settings → Notch to control it. See [engine credits and licence](NotchEngine/README.md).
 
 [MIT licence](LICENSE) · [Build from source](#build-from-source) · [Contributing](#contributing)
 

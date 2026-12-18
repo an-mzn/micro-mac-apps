@@ -1,0 +1,180 @@
+import SwiftUI
+import AppKit
+
+struct CompactAIHoverCard: View {
+    let snapshot: ProviderSnapshot
+    let edge: NotchEdge
+    let drawsBackground: Bool
+    var now: Date = Date()
+
+    static let size = CGSize(width: 164, height: 98)
+    private static let spacing: CGFloat = 22
+    private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 21.5, weight: .light)
+
+    private var cost: CostModel? { CostModels.model(for: snapshot.id) }
+    @ObservedObject private var prices = PriceTable.shared
+
+    static func size(for snapshot: ProviderSnapshot, edge: NotchEdge, now: Date = Date()) -> CGSize {
+        let readings = readings(for: snapshot)
+        let padding: CGFloat = edge.isVertical ? 48 : 56
+        let title = (snapshot.displayName as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .light)]).width
+        let columns = readings.map(columnWidth).reduce(0, +) + spacing
+        let reset = resetText(for: snapshot, now: now)
+        let resetWidth = reset.map {
+            ($0 as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .light)]).width
+        } ?? 0
+        return CGSize(width: max(size.width, ceil(max(title, columns, resetWidth) + padding)),
+                      height: size.height + (reset == nil ? 0 : 28))
+    }
+
+    var body: some View {
+        let readings = Self.readings(for: snapshot)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(snapshot.displayName)
+                .font(.system(size: 13, weight: .light))
+                .lineLimit(1)
+            HStack(alignment: .top, spacing: Self.spacing) {
+                ForEach(readings.indices, id: \.self) { index in
+                    let reading = readings[index]
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(reading.value)
+                            .font(.system(size: 21.5, weight: .light))
+                            .monospacedDigit()
+                            .fixedSize()
+                        Text(reading.label)
+                            .font(.system(size: 12, weight: .light))
+                            .foregroundStyle(.white.opacity(0.70))
+                            .accessibilityLabel(reading.spokenLabel ?? reading.label)
+                            .fixedSize()
+                    }
+                    .frame(width: Self.columnWidth(reading), alignment: .leading)
+                }
+            }
+            if let countdown = Self.resetText(for: snapshot, now: now) {
+                Text(countdown)
+                    .font(.system(size: 12, weight: .light))
+                    .foregroundStyle(.white.opacity(0.70))
+                    .fixedSize()
+                    .padding(.top, 4)
+            }
+        }
+        .padding(.horizontal, edge.isVertical ? 24 : 28)
+        .frame(width: Self.size(for: snapshot, edge: edge, now: now).width,
+               height: Self.size(for: snapshot, edge: edge, now: now).height, alignment: .leading)
+        .foregroundStyle(.white)
+        .modifier(CompactHoverBackground(edge: edge, enabled: drawsBackground))
+        .task(id: CompactSpendPeriod(window: snapshot.headline)) {
+            cost?.requestCompactSpend(for: snapshot.headline, plan: snapshot.plan)
+            if snapshot.headline?.money != nil { prices.refreshIfDue() }
+        }
+    }
+
+    private static func resetText(for snapshot: ProviderSnapshot, now: Date) -> String? {
+        guard let reset = snapshot.headline?.resetsAt else { return nil }
+        let seconds = max(0, reset.timeIntervalSince(now))
+        let hours = Int(seconds / 3_600)
+        if hours >= 24 {
+            return L10n.t("\(hours / 24)d \(hours % 24)h")
+        }
+        return ResetCopy.countdown(to: reset, now: now) ?? L10n.t("0s")
+    }
+
+    private struct Reading {
+        let value: String
+        let label: String
+        var spokenLabel: String?
+    }
+
+    private static func columnWidth(_ reading: Reading) -> CGFloat {
+        ceil(max((reading.value as NSString).size(withAttributes: [.font: valueFont]).width,
+                 (reading.label as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .light)]).width)) + 2
+    }
+
+    static func dollarValues(for snapshot: ProviderSnapshot) -> (spent: String, left: String) {
+        let amounts = dollarAmounts(for: snapshot)
+        return (amounts.spent.map(MoneyFormat.usd) ?? "—", amounts.left.map(MoneyFormat.usd) ?? "—")
+    }
+
+    static func dollarAmounts(for snapshot: ProviderSnapshot) -> (spent: Double?, left: Double?) {
+        if let money = snapshot.headline?.money {
+            let prices = PriceTable.shared
+            return (prices.dollars(money.spent, currency: money.currency),
+                    prices.dollars(money.remaining, currency: money.currency))
+        }
+        let period = CompactSpendPeriod(window: snapshot.headline)
+        let cost = CostModels.model(for: snapshot.id)
+        let estimate = period != nil && cost?.compactSpendPeriod == period ? cost?.compactEstimate : nil
+        let fraction = snapshot.headline?.usedFraction
+        return (estimate?.spentUSD ?? (period != nil && estimate == nil && fraction == 0 ? 0 : nil),
+                estimate?.remainingUSD ?? (fraction == 1 ? 0 : nil))
+    }
+
+    private static func readings(for snapshot: ProviderSnapshot) -> [Reading] {
+        let values = dollarValues(for: snapshot)
+        let reported = snapshot.headline?.money != nil
+        return [
+            Reading(value: values.spent, label: L10n.t("Spent"),
+                    spokenLabel: reported ? nil : L10n.t("API-equivalent spend since reset")),
+            Reading(value: values.left, label: L10n.t("Left"),
+                    spokenLabel: reported ? nil : L10n.t("Estimated API-equivalent allowance left"))
+        ]
+    }
+
+}
+
+private struct CompactHoverBackground: ViewModifier {
+    let edge: NotchEdge
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.background(Palette.notch)
+                .clipShape(CompactHoverOutline(edge: edge, progress: 1))
+        } else {
+            content
+        }
+    }
+}
+
+/// The leading corners round off toward the desktop. The opposite curves
+/// flare into the notch, so the card and the edge read as one shape.
+private struct CompactHoverOutline: Shape {
+    let edge: NotchEdge
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let placement = NotchPlacement(edge: edge, panelSize: rect.size)
+        let length = placement.panelLength
+        let depth = placement.panelDepth * min(1, max(0, progress))
+        guard depth > 0 else { return Path() }
+        let shoulder = min(8, length * 0.07)
+        let flare = min(12, depth * 0.22)
+        let nose = min(14, depth * 0.24, length * 0.15)
+        func point(_ along: CGFloat, _ across: CGFloat) -> CGPoint {
+            placement.point(along: along, across: across)
+        }
+
+        var path = Path()
+        path.move(to: point(0, 0))
+        path.addCurve(to: point(shoulder, flare),
+                      control1: point(0, flare * 0.62),
+                      control2: point(shoulder, flare * 0.50))
+        path.addLine(to: point(shoulder, depth - nose))
+        path.addQuadCurve(to: point(shoulder + nose, depth),
+                          control: point(shoulder, depth))
+        path.addLine(to: point(length - shoulder - nose, depth))
+        path.addQuadCurve(to: point(length - shoulder, depth - nose),
+                          control: point(length - shoulder, depth))
+        path.addLine(to: point(length - shoulder, flare))
+        path.addCurve(to: point(length, 0),
+                      control1: point(length - shoulder, flare * 0.50),
+                      control2: point(length, flare * 0.62))
+        path.closeSubpath()
+        return path
+    }
+}

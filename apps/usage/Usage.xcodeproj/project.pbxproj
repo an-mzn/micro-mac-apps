@@ -12,6 +12,7 @@
 		282D05D25DD50C8563835FCF /* google.svg in Resources */ = {isa = PBXBuildFile; fileRef = B3EB44F854C5D12BE280D4B6 /* google.svg */; };
 		33D36A969CAF871995853D5B /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F3A09D4A2F18386A0481EC /* Models.swift */; };
 		3855B373C29ACD7D8F6491A2 /* claude.svg in Resources */ = {isa = PBXBuildFile; fileRef = 457FC1D57E8892A4709605DC /* claude.svg */; };
+		4121309BC013476E8244A5EA /* NotchIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = B899B613C99E9A1A182D411A /* NotchIntegration.swift */; };
 		4294639FF3A16A39DD21010A /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D7B47ACCAB106014060676F /* main.swift */; };
 		42CEEBEDF5D690A8AB94F782 /* deepseek.svg in Resources */ = {isa = PBXBuildFile; fileRef = 494D580327E4279F16D4EB8D /* deepseek.svg */; };
 		43A7C91E8B5A4E593D002926 /* BillingStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = A073D0BE69D086BA4586616B /* BillingStatus.swift */; };
@@ -119,6 +120,7 @@
 		A7F3A09D4A2F18386A0481EC /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		AAC6E2D6C46C623CEC00689C /* AntigravityStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityStatus.swift; sourceTree = "<group>"; };
 		B3EB44F854C5D12BE280D4B6 /* google.svg */ = {isa = PBXFileReference; path = google.svg; sourceTree = "<group>"; };
+		B899B613C99E9A1A182D411A /* NotchIntegration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchIntegration.swift; sourceTree = "<group>"; };
 		BC357D873664DC8B564B641A /* copilot.svg */ = {isa = PBXFileReference; path = copilot.svg; sourceTree = "<group>"; };
 		C378ED9DAB351A619DA7169A /* UsageWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = UsageWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C9908F4590BA98ED2041BADA /* UsageMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageMenu.swift; sourceTree = "<group>"; };
@@ -197,6 +199,7 @@
 			isa = PBXGroup;
 			children = (
 				8D7B47ACCAB106014060676F /* main.swift */,
+				B899B613C99E9A1A182D411A /* NotchIntegration.swift */,
 				C9908F4590BA98ED2041BADA /* UsageMenu.swift */,
 			);
 			path = Usage;
@@ -436,6 +439,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4121309BC013476E8244A5EA /* NotchIntegration.swift in Sources */,
 				C88E557A36C3107B8499389F /* RefreshUsageIntent.swift in Sources */,
 				64BCA7BA98BF2671AF05569C /* UsageMenu.swift in Sources */,
 				4294639FF3A16A39DD21010A /* main.swift in Sources */,
