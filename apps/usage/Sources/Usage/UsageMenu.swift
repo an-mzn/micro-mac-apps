@@ -3,7 +3,7 @@ import ServiceManagement
 import UsageCore
 import WidgetKit
 
-final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFieldDelegate, NSWindowDelegate {
+final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let expiringResetColor = NSColor(name: nil) { appearance in
         if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
             return NSColor(srgbRed: 1, green: 0.49, blue: 0.45, alpha: 1)
@@ -43,15 +43,12 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
     private lazy var storage = makeStorage()
     private var config = Configuration()
     private let notch = NotchIntegration()
+    private var hostSettingsError: String?
     private var snapshotChecks: [UUID: Date] = [:]
     private var widgetReloadPending = false
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     private var menuIsOpen = false
-    private var settingsWindow: NSWindow?
-    private weak var settingsTabs: NSTabViewController?
-    private weak var accountSettingsStack: NSStackView?
-    private weak var accountSortControl: NSPopUpButton?
     private let queue: OperationQueue = {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 2
@@ -107,8 +104,8 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
     private var interval: TimeInterval { Double(min(120, max(5, config.minutes))) * 60 }
     private var cli: URL? { Client.executable(override: config.binary) }
     private var orderedProfiles: [Profile] {
-        guard config.automaticAccountSorting == true else { return config.profiles }
-        let indexed = Array(config.profiles.enumerated())
+        guard config.automaticAccountSorting == true else { return config.displayProfiles }
+        let indexed = Array(config.displayProfiles.enumerated())
         return indexed.sorted { left, right in
             let leftScore = accountSortValue(left.element)
             let rightScore = accountSortValue(right.element)
@@ -185,11 +182,15 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         }
         notch.onChange = { [weak self] in
             self?.importNotchAccountNames()
+            self?.syncIntegratedAccounts()
+            self?.publishHostSettings()
             self?.refreshOpenMenuContents()
         }
         notch.onRefresh = { [weak self] in self?.refreshAll() }
         notch.onQuit = { NSApp.terminate(nil) }
-        notch.publish(config.profiles)
+        notch.onSettingsCommand = { [weak self] action, value in self?.applyHostSettings(action, value: value) }
+        publishHostSettings()
+        notch.publish(config.profiles.filter { !(config.linkedProfileIDs ?? []).contains($0.id) })
         if notch.available && !UserDefaults.standard.bool(forKey: "notchLoginMigrated") {
             // The original notch was launched at login. The host owns login
             // registration after migration so there is one start entry.
@@ -218,7 +219,6 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             case "refresh": refreshAll()
             case "settings":
                 settings()
-                if url.path == "/notch" { settingsTabs?.selectedTabViewItemIndex = 2 }
             default: break
             }
         }
@@ -239,7 +239,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         if cli == nil, config.profiles.contains(where: { $0.usesCodexCLI }) {
             info("Codex CLI unavailable · Select a binary in Settings", in: menu)
         }
-        if config.profiles.isEmpty { info("No accounts connected", in: menu) }
+        if config.displayProfiles.isEmpty { info("No accounts connected", in: menu) }
         if hasNoUsageLeft { info("Cooked – no AI usage left", in: menu, color: .systemOrange) }
         for profile in orderedProfiles {
             menu.addItem(.separator())
@@ -250,7 +250,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             title.font = font
             title.textColor = .labelColor
             title.lineBreakMode = .byTruncatingTail
-            let provider = profile.billingProvider?.rawValue ?? (profile.isGrok ? "grok" : (
+            let provider = profile.nativeProvider.map { $0 == "gemini" ? "google" : $0 } ?? profile.billingProvider?.rawValue ?? (profile.isGrok ? "grok" : (
                 profile.antigravitySnapshotPath != nil ? "google" : (profile.claudeSnapshotPath == nil ? "openai" : "claude")
             ))
             let darkMode = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -282,7 +282,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             if isManualRefreshLoading {
                 creditsLabel.stringValue = "Refreshing…"
                 showsCredits = true
-            } else if let snapshot = profile.snapshot, profile.usesCodexCLI {
+            } else if let snapshot = profile.snapshot, profile.isCodex {
                 if let credits = accountCreditSummary(snapshot) {
                     creditsLabel.stringValue = "\(credits) •"
                     showsCredits = true
@@ -308,7 +308,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             let maxNameWidth = orderedProfiles.map { account -> CGFloat in
                 let label = NSTextField(labelWithString: account.label)
                 label.font = font
-                let accountProvider = account.billingProvider?.rawValue ?? (account.isGrok ? "grok" : (
+                let accountProvider = account.nativeProvider.map { $0 == "gemini" ? "google" : $0 } ?? account.billingProvider?.rawValue ?? (account.isGrok ? "grok" : (
                     account.antigravitySnapshotPath != nil ? "google" : (account.claudeSnapshotPath == nil ? "openai" : "claude")
                 ))
                 let logoWidth: CGFloat = logos[accountProvider] == nil ? 0 : 22
@@ -349,14 +349,10 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             header.view = headerHost
             header.submenu = manage
             menu.addItem(header)
-            action("Rename…", #selector(rename(_:)), in: manage, id: profile.id)
-            action("Account Details…", #selector(accountDetailsForMenu(_:)), in: manage, id: profile.id)
-            if profile.isGrok {
-                action("Update Grok Usage…", #selector(reauthenticate(_:)), in: manage, id: profile.id)
-            } else if profile.usesCodexCLI {
-                action("Reauthenticate…", #selector(reauthenticate(_:)), in: manage, id: profile.id)
+            action("Manage account…", #selector(settings), in: manage)
+            if !profile.isEngineAccount {
+                action("Account Details…", #selector(accountDetailsForMenu(_:)), in: manage, id: profile.id)
             }
-            action("Remove…", #selector(remove(_:)), in: manage, id: profile.id)
             if isManualRefreshLoading {
                 info("Refreshing…", in: menu, color: .secondaryLabelColor)
             } else if let snapshot = profile.snapshot {
@@ -376,6 +372,8 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             }
             if isManualRefreshLoading {
                 // Keep the title and account actions visible while temporarily hiding old values.
+            } else if profile.isEngineAccount {
+                if profile.nativeStale == true { info("Stale · Showing the last successful reading", in: menu) }
             } else if profile.isGrok, let snapshot = profile.snapshot {
                 info("Manual reading · \(dateText(snapshot.at))", in: menu, color: .secondaryLabelColor)
             } else if profile.snapshot?.due(interval: interval) == true ||
@@ -399,7 +397,8 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         }
         if notch.available {
             let integrations = NSMenu()
-            for reading in notch.readings {
+            let shown = Set(config.displayProfiles.compactMap(\.nativeAccountID))
+            for reading in notch.readings where !shown.contains(reading.id) {
                 let account = NSMenu()
                 if let plan = reading.plan { info(plan, in: account, color: .secondaryLabelColor) }
                 if reading.stale { info("Last available reading", in: account, color: .secondaryLabelColor) }
@@ -421,7 +420,6 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             toggle.target = self
             toggle.state = notch.enabled ? .on : .off
             menu.addItem(toggle)
-            action("Notch & integrations settings…", #selector(openNotchSettings), in: menu)
         }
         action("Settings…", #selector(settings), in: menu, key: ",")
         action("Quit Usage", #selector(quit), in: menu, key: "q")
@@ -599,7 +597,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
     }
 
     private var hasNoUsageLeft: Bool {
-        let balances = config.profiles.compactMap { profile -> Int? in
+        let balances = config.displayProfiles.compactMap { profile -> Int? in
             let windows = profile.snapshot?.windows ?? []
             let primary = windows.filter { $0.bucketID == "codex" }
             let candidates = primary.isEmpty ? windows : primary
@@ -635,7 +633,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
 
     private func updateIcon() {
         let mostAvailable = config.menuShowsMostAvailable == true ? config.mostAvailable : nil
-        let profile = mostAvailable?.profile ?? config.profiles.first { $0.id == config.menuProfile }
+        let profile = mostAvailable?.profile ?? config.displayProfiles.first { $0.id == config.menuProfile }
         let windows = profile?.snapshot?.windows ?? []
         let showsBoth = config.menuWeeklyWindow != nil
         let window = mostAvailable?.window ?? windows.first { $0.id == config.menuWindow && (!showsBoth || $0.minutes == 300) }
@@ -643,7 +641,8 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         var values = [window, week].compactMap { $0 }.map { "\($0.remaining)%" }
         if let mostAvailable { values.insert(mostAvailable.profile.label, at: 0) }
         let stale = profile.map { p in
-            !p.isGrok && (p.snapshot?.due(interval: interval) == true || failures[p.id] != nil || (p.usesCodexCLI && cli == nil))
+            p.isEngineAccount ? p.nativeStale == true :
+                !p.isGrok && (p.snapshot?.due(interval: interval) == true || failures[p.id] != nil || (p.usesCodexCLI && cli == nil))
         } ?? false
         let logo = config.menuShowsLogo == false ? nil : statusLogo
         let text = values.joined(separator: " · ") + (stale && !values.isEmpty ? "*" : "")
@@ -681,15 +680,30 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         }
     }
 
-    private func commit(_ next: Configuration) throws {
+    private func syncIntegratedAccounts() {
+        guard !loadFailed, let projection = notch.integratedAccounts(for: config) else { return }
+        var next = config
+        next.integratedProfiles = projection.profiles
+        next.linkedProfileIDs = projection.linked
+        guard next != config else { return }
+        next.lastRefreshed = Date()
+        do { try commit(next) } catch { storageProblem = true }
+    }
+
+    private func commit(_ submitted: Configuration) throws {
         guard !loadFailed else { throw UsageError.rejected }
+        var next = submitted
+        if let projection = notch.integratedAccounts(for: submitted) {
+            next.integratedProfiles = projection.profiles
+            next.linkedProfileIDs = projection.linked
+        }
         let widgetDataChanged = config.lastRefreshed != next.lastRefreshed
             || widgetProfileStates(config) != widgetProfileStates(next)
         try storage.save(next)
         config = next
-        notch.publish(config.profiles)
+        notch.publish(config.profiles.filter { !(config.linkedProfileIDs ?? []).contains($0.id) })
+        publishHostSettings()
         storageProblem = false
-        rebuildAccountSettingsPage()
         if widgetDataChanged {
             if refreshBatch.isEmpty && !widgetReloadPending {
                 reloadUsageWidget()
@@ -706,7 +720,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
     }
 
     private func widgetProfileStates(_ configuration: Configuration) -> [WidgetProfileState] {
-        configuration.profiles.map { profile in
+        configuration.displayProfiles.map { profile in
             let windows = profile.snapshot?.windows ?? []
             return WidgetProfileState(
                 id: profile.id,
@@ -715,7 +729,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
                     WidgetAllowanceState(period: period, remaining: window.remaining, reset: window.reset)
                 },
                 resetCount: profile.snapshot?.bankedResetCount,
-                googleQuotas: profile.antigravitySnapshotPath == nil ? [] : Array(windows.prefix(2)),
+                googleQuotas: profile.isAntigravity ? Array(windows.prefix(2)) : [],
                 amounts: Array((profile.snapshot?.amounts ?? []).prefix(2))
             )
         }
@@ -993,23 +1007,6 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         }
     }
 
-    @objc private func add() {
-        guard loginID == nil else { return }
-        if let label = prompt("Add Account", value: "", button: "Continue") {
-            beginLogin(UUID(), label: label, existing: false)
-        }
-    }
-
-    @objc private func rename(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? UUID else { return }
-        renameProfile(id)
-    }
-
-    @objc private func renameProfileButton(_ sender: NSButton) {
-        guard let id = sender.cell?.representedObject as? UUID else { return }
-        renameProfile(id)
-    }
-
     private func renameProfile(_ id: UUID) {
         guard let profile = config.profiles.first(where: { $0.id == id }),
               let label = prompt("Rename Account", value: profile.label, button: "Rename") else { return }
@@ -1018,16 +1015,6 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
                 config.profiles[index].label = label
             }
         }
-    }
-
-    @objc private func reauthenticate(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? UUID else { return }
-        reauthenticateProfile(id)
-    }
-
-    @objc private func reauthenticateProfileButton(_ sender: NSButton) {
-        guard let id = sender.cell?.representedObject as? UUID else { return }
-        reauthenticateProfile(id)
     }
 
     private func reauthenticateProfile(_ id: UUID) {
@@ -1191,16 +1178,6 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         showSignIn()
     }
 
-    @objc private func remove(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? UUID else { return }
-        removeProfile(id)
-    }
-
-    @objc private func removeProfileButton(_ sender: NSButton) {
-        guard let id = sender.cell?.representedObject as? UUID else { return }
-        removeProfile(id)
-    }
-
     private func removeProfile(_ id: UUID) {
         guard id != loginID, jobs[id]?.work != .remove,
               let profile = config.profiles.first(where: { $0.id == id }) else { return }
@@ -1259,41 +1236,25 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         dialog.runModal()
     }
 
-    private struct DisplayOption {
-        let profile: UUID
-        let window: String
-        let week: String?
-    }
-
-    @objc private func settings() {
-        if let settingsWindow {
-            NSApp.activate(ignoringOtherApps: true)
-            settingsWindow.makeKeyAndOrderFront(nil)
-            return
-        }
-        let interval = NSPopUpButton()
-        let choices = [5, 10, 15, 30, 60, 120]
-        interval.addItems(withTitles: choices.map { "\($0) minutes" })
-        interval.selectItem(at: choices.firstIndex(of: config.minutes) ?? 2)
-        for (item, minutes) in zip(interval.itemArray, choices) { item.tag = minutes }
-        interval.target = self
-        interval.action = #selector(changeRefreshInterval(_:))
-        interval.setAccessibilityLabel("Background refresh interval")
-        let selection = NSPopUpButton()
-        selection.setAccessibilityLabel("Menu bar allowance")
-        selection.addItem(withTitle: "Icon only")
-        selection.addItem(withTitle: "Most allowance available")
-        selection.lastItem?.tag = 1
-        selection.target = self
-        selection.action = #selector(changeMenuDisplay(_:))
-        let profileOptionsStart = selection.numberOfItems
-        var options: [DisplayOption] = []
+    private func hostSettingsState() -> HostPreferencesState {
+        var state = HostPreferencesState()
+        state.notchEnabled = notch.enabled
+        state.launchAtLogin = launchAtLoginEnabled
+        state.refreshMinutes = config.minutes
+        state.showsLogo = config.menuShowsLogo != false
+        state.sortsAccounts = config.automaticAccountSorting == true
+        state.sortOrder = config.accountSortOrder ?? "mostAvailable"
+        state.showsCountdown = config.resetDisplayTimeLeft == true
+        state.executable = config.binary ?? ""
+        state.error = hostSettingsError
+        state.menuStyle = UserDefaults.standard.string(forKey: "menuStyle") ?? "usage"
+        state.menuOptions = [
+            .init(id: "icon", title: "Icon only", profile: nil, window: nil, week: nil),
+            .init(id: "available", title: "Most allowance available", profile: nil, window: nil, week: nil)
+        ]
         func addOption(_ title: String, profile: UUID, window: String, week: String? = nil) {
-            let option = DisplayOption(profile: profile, window: window, week: week)
-            options.append(option)
-            let entry = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-            entry.representedObject = option
-            selection.menu?.addItem(entry)
+            let id = [profile.uuidString, window, week ?? ""].joined(separator: "|")
+            state.menuOptions.append(.init(id: id, title: title, profile: profile, window: window, week: week))
         }
         for profile in orderedProfiles {
             let windows = profile.snapshot?.windows ?? []
@@ -1307,307 +1268,94 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
                 addOption("\(profile.label) · \(shortWindowTitle(window))", profile: profile.id, window: window.id)
             }
         }
-        if config.menuShowsMostAvailable == true {
-            selection.selectItem(at: 1)
-        } else if let profileID = config.menuProfile, let windowID = config.menuWindow,
-           let profile = config.profiles.first(where: { $0.id == profileID }) {
-            if let index = options.firstIndex(where: {
-                $0.profile == profileID && $0.window == windowID && $0.week == config.menuWeeklyWindow
-            }) {
-                selection.selectItem(at: index + profileOptionsStart)
-            } else {
-                addOption("\(profile.label) · Saved display (reading unavailable)",
-                          profile: profileID, window: windowID, week: config.menuWeeklyWindow)
-                selection.selectItem(at: selection.numberOfItems - 1)
-            }
+        if config.menuShowsMostAvailable == true { state.menuSelection = "available" }
+        else if let profile = config.menuProfile, let window = config.menuWindow,
+                let option = state.menuOptions.first(where: { $0.profile == profile && $0.window == window && $0.week == config.menuWeeklyWindow }) {
+            state.menuSelection = option.id
+        } else { state.menuSelection = "icon" }
+
+        let linked = Set(config.linkedProfileIDs ?? [])
+        state.savedAccounts = config.profiles.filter { !linked.contains($0.id) }.map { profile in
+            .init(id: profile.id, name: profile.label,
+                  provider: profile.identity.account.workspaceName ?? profile.identity.account.type,
+                  isManual: profile.isGrok, canReauthenticate: profile.usesCodexCLI)
         }
-        let showLogo = NSButton(checkboxWithTitle: "Show logo in menu bar", target: self,
-                                action: #selector(changeMenuLogo(_:)))
-        showLogo.state = config.menuShowsLogo == false ? .off : .on
-        let launch = NSButton(checkboxWithTitle: "Launch at login", target: self, action: #selector(changeLaunchAtLogin(_:)))
-        launch.state = launchAtLoginEnabled ? .on : .off
-        let binary = NSTextField(string: config.binary ?? "")
-        binary.placeholderString = "Automatic discovery"
-        binary.delegate = self
-        binary.setAccessibilityLabel("Codex executable path")
-        let choose = NSButton(title: "Choose Executable…", target: self, action: #selector(chooseBinary(_:)))
-        choose.cell?.representedObject = binary
-        let resetDisplay = NSButton(checkboxWithTitle: "Show time until reset", target: self, action: #selector(changeResetDisplay(_:)))
-        resetDisplay.state = config.resetDisplayTimeLeft == true ? .on : .off
-        let autoSort = NSButton(checkboxWithTitle: "Sort accounts automatically", target: self, action: #selector(changeAccountSorting(_:)))
-        autoSort.state = config.automaticAccountSorting == true ? .on : .off
-        let sortOrder = NSPopUpButton()
-        sortOrder.addItems(withTitles: ["Most available", "Next reset"])
-        sortOrder.selectItem(at: config.accountSortOrder == "nextReset" ? 1 : 0)
-        sortOrder.isEnabled = config.automaticAccountSorting == true
-        sortOrder.target = self
-        sortOrder.action = #selector(changeAccountSortOrder(_:))
-        accountSortControl = sortOrder
-        let general = settingsPage([
-            fieldRow("Background refresh", interval),
-            fieldRow("Menu bar display", selection),
-            showLogo,
-            autoSort,
-            fieldRow("Sort by", sortOrder),
-            resetDisplay,
-            launch,
-            NSTextField(labelWithString: "Codex executable"),
-            binary,
-            choose
-        ])
-        let accountsPage = accountSettingsPage()
-        let generalItem = NSTabViewItem(viewController: pageController(title: "General", view: general))
-        generalItem.label = "General"
-        generalItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
-        let accountsItem = NSTabViewItem(viewController: pageController(title: "Accounts", view: accountsPage))
-        accountsItem.label = "Accounts"
-        accountsItem.image = NSImage(systemSymbolName: "person.2", accessibilityDescription: nil)
-        let notchToggle = NSButton(checkboxWithTitle: "Show notch at screen edge", target: self,
-                                   action: #selector(changeNotch(_:)))
-        notchToggle.state = notch.enabled ? .on : .off
-        notchToggle.isEnabled = notch.available
-        let advanced = NSButton(title: "Notch & integrations settings…", target: self,
-                                action: #selector(openNotchSettings))
-        advanced.isEnabled = notch.available
-        let credit = NSTextField(wrappingLabelWithString: "Referenced CodeNotch by Vinz")
-        credit.textColor = .secondaryLabelColor
-        let notchPage = settingsPage([notchToggle, advanced, credit])
-        let notchItem = NSTabViewItem(viewController: pageController(title: "Notch", view: notchPage))
-        notchItem.label = "Notch"
-        notchItem.image = NSImage(systemSymbolName: "rectangle.righthalf.inset.filled", accessibilityDescription: nil)
-        let tabs = NSTabViewController()
-        tabs.tabStyle = .toolbar
-        tabs.addTabViewItem(generalItem)
-        tabs.addTabViewItem(accountsItem)
-        tabs.addTabViewItem(notchItem)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 500),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Usage"
-        window.contentViewController = tabs
-        window.center()
-        window.isReleasedWhenClosed = false
-        window.delegate = self
-        settingsWindow = window
-        settingsTabs = tabs
-        installApplicationMenu()
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        return state
     }
 
-    @objc private func changeNotch(_ sender: NSButton) {
-        notch.enabled = sender.state == .on
-        if notch.enabled { notch.start() }
+    private func publishHostSettings() {
+        let state = hostSettingsState()
+        item.isVisible = state.menuStyle != "detailed" || !notch.isRunning
+        notch.publishSettings(state)
+    }
+
+    private func applyHostSettings(_ action: String, value: String) {
+        hostSettingsError = nil
+        let flag = value == "true"
+        switch action {
+        case "notchEnabled":
+            notch.enabled = flag
+            if flag { notch.start() }
+        case "launchAtLogin":
+            do {
+                if flag { try SMAppService.mainApp.register() }
+                else { try SMAppService.mainApp.unregister() }
+                if flag && SMAppService.mainApp.status == .requiresApproval {
+                    hostSettingsError = "Enable Usage in System Settings under General → Login Items."
+                }
+            } catch { hostSettingsError = error.localizedDescription }
+        case "refreshMinutes":
+            if let minutes = Int(value), [5, 10, 15, 30, 60, 120].contains(minutes) {
+                change { $0.minutes = minutes }
+                schedule()
+            }
+        case "menuStyle":
+            if ["usage", "detailed"].contains(value) { UserDefaults.standard.set(value, forKey: "menuStyle") }
+        case "menuSelection":
+            if let option = hostSettingsState().menuOptions.first(where: { $0.id == value }) {
+                change {
+                    $0.menuProfile = option.profile
+                    $0.menuWindow = option.window
+                    $0.menuWeeklyWindow = option.week
+                    $0.menuShowsMostAvailable = option.id == "available"
+                }
+            }
+        case "showsLogo": change { $0.menuShowsLogo = flag }
+        case "sortsAccounts": change { $0.automaticAccountSorting = flag }
+        case "sortOrder":
+            if ["mostAvailable", "nextReset"].contains(value) { change { $0.accountSortOrder = value } }
+        case "showsCountdown": change { $0.resetDisplayTimeLeft = flag }
+        case "executable":
+            let path = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if path.isEmpty || Client.executable(override: path) != nil { change { $0.binary = path.isEmpty ? nil : path } }
+            else { hostSettingsError = "Choose an absolute path to an executable Codex binary." }
+        case "renameSaved":
+            if let id = UUID(uuidString: value) { renameProfile(id) }
+        case "removeSaved":
+            if let id = UUID(uuidString: value) { removeProfile(id) }
+        case "reauthenticateSaved":
+            if let id = UUID(uuidString: value) { reauthenticateProfile(id) }
+        case "addClaudeSnapshot": addClaude()
+        case "addAntigravitySnapshot": addAntigravity()
+        case "addCopilotSnapshot": addCopilot()
+        case "addDeepSeekSnapshot": addDeepSeek()
+        case "addManualGrok": addGrok()
+        default: return
+        }
+        publishHostSettings()
+        refreshOpenMenuContents()
+    }
+
+    @objc private func settings() {
+        publishHostSettings()
+        notch.openSettings()
     }
 
     @objc private func toggleNotch() {
         notch.enabled.toggle()
         if notch.enabled { notch.start() }
+        publishHostSettings()
         refreshOpenMenuContents()
-    }
-
-    @objc private func openNotchSettings() { notch.openSettings() }
-
-    private func installApplicationMenu() {
-        let mainMenu = NSMenu()
-        let appItem = NSMenuItem(title: "Usage", action: nil, keyEquivalent: "")
-        let appMenu = NSMenu(title: "Usage")
-        let quitItem = NSMenuItem(title: "Quit Usage", action: #selector(quit), keyEquivalent: "q")
-        quitItem.target = self
-        appMenu.addItem(quitItem)
-        appItem.submenu = appMenu
-        mainMenu.addItem(appItem)
-        NSApp.mainMenu = mainMenu
-    }
-
-    private func fieldRow(_ title: String, _ control: NSView) -> NSView {
-        let label = NSTextField(labelWithString: title)
-        label.setContentHuggingPriority(.required, for: .horizontal)
-        let row = NSStackView(views: [label, control])
-        row.orientation = .horizontal
-        row.alignment = .centerY
-        row.spacing = 14
-        return row
-    }
-
-    private func settingsPage(_ views: [NSView]) -> NSView {
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 16
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        let container = NSView()
-        container.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -24),
-            stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 24),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -24)
-        ])
-        return container
-    }
-
-    private func pageController(title: String, view: NSView) -> NSViewController {
-        let controller = NSViewController()
-        controller.title = title
-        controller.view = view
-        return controller
-    }
-
-    private func accountSettingsPage() -> NSView {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 16
-        accountSettingsStack = stack
-        fillAccountSettings(stack)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        let container = NSView()
-        container.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -24),
-            stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 24),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -24)
-        ])
-        return container
-    }
-
-    private func rebuildAccountSettingsPage() {
-        guard let stack = accountSettingsStack else { return }
-        stack.arrangedSubviews.forEach { view in stack.removeArrangedSubview(view); view.removeFromSuperview() }
-        fillAccountSettings(stack)
-    }
-
-    private func fillAccountSettings(_ stack: NSStackView) {
-        let intro = NSTextField(labelWithString: "Manage connected AI accounts and usage snapshots.")
-        intro.textColor = .secondaryLabelColor
-        let refresh = NSButton(title: "Refresh All", target: self, action: #selector(refreshAll))
-        refresh.keyEquivalent = "r"
-        let addAccount = NSButton(title: "Add Codex Account…", target: self, action: #selector(add))
-        let details = NSButton(title: "Account Details…", target: self, action: #selector(accountDetails))
-        details.isEnabled = !config.profiles.isEmpty
-        let rows: [NSView] = orderedProfiles.map { profile in
-            let name = NSTextField(labelWithString: profile.label)
-            name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
-            let identity = NSTextField(labelWithString: profile.identity.context.isEmpty ? "Account details unavailable" : profile.identity.context)
-            identity.textColor = .secondaryLabelColor
-            identity.lineBreakMode = .byTruncatingTail
-            let column = NSStackView(views: [name, identity])
-            column.orientation = .vertical
-            column.alignment = .leading
-            column.spacing = 3
-            var accountActions: [NSView] = [
-                profileButton("Rename…", selector: #selector(renameProfileButton(_:)), id: profile.id),
-                profileButton("Details…", selector: #selector(accountDetailsForButton(_:)), id: profile.id),
-                profileButton("Remove…", selector: #selector(removeProfileButton(_:)), id: profile.id)
-            ]
-            if profile.isGrok {
-                accountActions.insert(profileButton("Update Grok Usage…", selector: #selector(reauthenticateProfileButton(_:)), id: profile.id), at: 2)
-            } else if profile.usesCodexCLI {
-                accountActions.insert(profileButton("Reauthenticate…", selector: #selector(reauthenticateProfileButton(_:)), id: profile.id), at: 2)
-            }
-            let actions = NSStackView(views: accountActions)
-            actions.orientation = .horizontal
-            actions.alignment = .centerY
-            actions.spacing = 8
-            let details = NSStackView(views: [column, actions])
-            details.orientation = .vertical
-            details.alignment = .leading
-            details.spacing = 8
-            let row = AccountDropRow(profileID: profile.id) { [weak self] source, destination in
-                self?.moveProfile(source, to: destination)
-            }
-            let handle = AccountDragHandle(profileID: profile.id, row: row)
-            handle.isHidden = config.automaticAccountSorting == true
-            let content = NSStackView(views: [handle, details])
-            content.orientation = .horizontal
-            content.alignment = .centerY
-            content.spacing = 10
-            content.translatesAutoresizingMaskIntoConstraints = false
-            row.addSubview(content)
-            NSLayoutConstraint.activate([
-                content.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-                content.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-                content.topAnchor.constraint(equalTo: row.topAnchor),
-                content.bottomAnchor.constraint(equalTo: row.bottomAnchor)
-            ])
-            return row
-        }
-        let addClaudeAccount = NSButton(title: "Add Claude Account…", target: self, action: #selector(addClaude))
-        let addGoogleAccount = NSButton(title: "Add Antigravity Account…", target: self, action: #selector(addAntigravity))
-        let addGrokAccount = NSButton(title: "Add Grok Account…", target: self, action: #selector(addGrok))
-        let addCopilotAccount = NSButton(title: "Add Copilot Account…", target: self, action: #selector(addCopilot))
-        let addDeepSeekAccount = NSButton(title: "Add DeepSeek Account…", target: self, action: #selector(addDeepSeek))
-        let addAccounts = AccountButtonFlow([
-            addAccount, addClaudeAccount, addGoogleAccount, addGrokAccount, addCopilotAccount, addDeepSeekAccount
-        ])
-        addAccounts.translatesAutoresizingMaskIntoConstraints = false
-        var content: [NSView] = [intro, refresh, addAccounts, details]
-        if !rows.isEmpty {
-            let divider = NSBox()
-            divider.boxType = .separator
-            content.append(divider)
-            content.append(contentsOf: rows)
-        } else {
-            let empty = NSTextField(labelWithString: "No accounts connected yet.")
-            empty.textColor = .secondaryLabelColor
-            content.append(empty)
-        }
-        content.forEach { stack.addArrangedSubview($0) }
-        addAccounts.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-    }
-
-    private func moveProfile(_ source: UUID, to destination: UUID) {
-        guard config.automaticAccountSorting != true else { return }
-        guard let sourceIndex = config.profiles.firstIndex(where: { $0.id == source }),
-              let destinationIndex = config.profiles.firstIndex(where: { $0.id == destination }),
-              sourceIndex != destinationIndex else { return }
-        change { profiles in
-            let moving = profiles.profiles.remove(at: sourceIndex)
-            let adjustedDestination = destinationIndex > sourceIndex ? destinationIndex - 1 : destinationIndex
-            profiles.profiles.insert(moving, at: adjustedDestination)
-        }
-    }
-
-    @objc private func changeResetDisplay(_ sender: NSButton) {
-        change { $0.resetDisplayTimeLeft = sender.state == .on }
-    }
-
-    @objc private func changeAccountSorting(_ sender: NSButton) {
-        let enabled = sender.state == .on
-        change { $0.automaticAccountSorting = enabled }
-        accountSortControl?.isEnabled = enabled
-    }
-
-    @objc private func changeAccountSortOrder(_ sender: NSPopUpButton) {
-        change { $0.accountSortOrder = sender.indexOfSelectedItem == 1 ? "nextReset" : "mostAvailable" }
-    }
-
-    private func profileButton(_ title: String, selector: Selector, id: UUID) -> NSButton {
-        let button = NSButton(title: title, target: self, action: selector)
-        button.cell?.representedObject = id
-        return button
-    }
-
-    @objc private func changeRefreshInterval(_ sender: NSPopUpButton) {
-        guard let minutes = sender.selectedItem?.tag else { return }
-        change { $0.minutes = minutes }
-        sender.selectItem(withTag: config.minutes)
-    }
-
-    @objc private func changeMenuDisplay(_ sender: NSPopUpButton) {
-        let option = sender.selectedItem?.representedObject as? DisplayOption
-        change {
-            $0.menuProfile = option?.profile
-            $0.menuWindow = option?.window
-            $0.menuWeeklyWindow = option?.week
-            $0.menuShowsMostAvailable = sender.selectedItem?.tag == 1
-        }
-    }
-
-    @objc private func changeMenuLogo(_ sender: NSButton) {
-        change { $0.menuShowsLogo = sender.state == .on }
-        sender.state = config.menuShowsLogo == false ? .off : .on
     }
 
     private var launchAtLoginEnabled: Bool {
@@ -1615,49 +1363,8 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         return status == .enabled || status == .requiresApproval
     }
 
-    @objc private func changeLaunchAtLogin(_ sender: NSButton) {
-        let wantsOn = sender.state == .on
-        do {
-            if wantsOn { try SMAppService.mainApp.register() }
-            else { try SMAppService.mainApp.unregister() }
-            if wantsOn && SMAppService.mainApp.status == .requiresApproval {
-                alert("Launch at login needs approval", "Enable Usage in System Settings under General → Login Items.")
-            }
-        } catch {
-            alert("Could not change launch at login", error.localizedDescription)
-        }
-        sender.state = launchAtLoginEnabled ? .on : .off
-    }
-
-    func controlTextDidChange(_ notification: Notification) {
-        guard let field = notification.object as? NSTextField else { return }
-        updateBinary(field)
-    }
-
-    private func updateBinary(_ field: NSTextField) {
-        let path = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        let valid = path.isEmpty || Client.executable(override: path) != nil
-        let warning = valid ? nil : "Choose an absolute path to an executable Codex binary."
-        field.textColor = valid ? .labelColor : .systemRed
-        field.toolTip = warning
-        field.setAccessibilityHelp(warning)
-        guard valid else { return }
-        let binary = path.isEmpty ? nil : path
-        if binary != config.binary { change { $0.binary = binary } }
-    }
-
-    @objc private func accountDetails() {
-        let details = config.profiles.map { accountDetailText($0) }
-        alert("Account Details", details.joined(separator: "\n\n"))
-    }
-
     @objc private func accountDetailsForMenu(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID else { return }
-        showAccountDetails(id)
-    }
-
-    @objc private func accountDetailsForButton(_ sender: NSButton) {
-        guard let id = sender.cell?.representedObject as? UUID else { return }
         showAccountDetails(id)
     }
 
@@ -1671,112 +1378,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         return context.isEmpty ? profile.label : "\(profile.label)\n\(context)"
     }
 
-    func windowWillClose(_ notification: Notification) {
-        if notification.object as? NSWindow === settingsWindow {
-            settingsWindow = nil
-            settingsTabs = nil
-        }
-    }
-
-    @objc private func chooseBinary(_ sender: NSButton) {
-        guard let field = sender.cell?.representedObject as? NSTextField else { return }
-        let picker = NSOpenPanel()
-        picker.message = "Select the Codex executable"
-        picker.treatsFilePackagesAsDirectories = true
-        if picker.runModal() == .OK, let url = picker.url {
-            field.stringValue = url.path
-            updateBinary(field)
-        }
-    }
-
     @objc private func quit() { NSApp.terminate(nil) }
-}
-
-private extension NSPasteboard.PasteboardType {
-    static let usageAccountID = NSPasteboard.PasteboardType("com.an-mzn.usage.account-id")
-}
-
-private final class AccountDragHandle: NSView, NSDraggingSource {
-    private let profileID: UUID
-    private weak var row: AccountDropRow?
-    private let glyph = NSImageView()
-
-    init(profileID: UUID, row: AccountDropRow) {
-        self.profileID = profileID
-        self.row = row
-        super.init(frame: .zero)
-        let image = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: "Reorder account")
-        glyph.image = image
-        glyph.contentTintColor = .secondaryLabelColor
-        glyph.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(glyph)
-        NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 24),
-            heightAnchor.constraint(equalToConstant: 34),
-            glyph.centerXAnchor.constraint(equalTo: centerXAnchor),
-            glyph.centerYAnchor.constraint(equalTo: centerYAnchor),
-            glyph.widthAnchor.constraint(equalToConstant: 14),
-            glyph.heightAnchor.constraint(equalToConstant: 14)
-        ])
-        toolTip = "Drag to reorder account"
-        setAccessibilityLabel("Drag to reorder account")
-        setAccessibilityRole(.button)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .openHand)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        let item = NSPasteboardItem()
-        item.setString(profileID.uuidString, forType: .usageAccountID)
-        let draggingItem = NSDraggingItem(pasteboardWriter: item)
-        let image: NSImage
-        let frame: NSRect
-        if let row, let bitmap = row.bitmapImageRepForCachingDisplay(in: row.bounds) {
-            row.cacheDisplay(in: row.bounds, to: bitmap)
-            image = NSImage(size: row.bounds.size)
-            image.addRepresentation(bitmap)
-            frame = row.convert(row.bounds, to: self)
-        } else {
-            image = glyph.image ?? NSImage(size: NSSize(width: 14, height: 14))
-            frame = bounds
-        }
-        draggingItem.setDraggingFrame(frame, contents: image)
-        beginDraggingSession(with: [draggingItem], event: event, source: self)
-    }
-
-    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .move }
-}
-
-private final class AccountDropRow: NSView {
-    private let profileID: UUID
-    private let reorder: (UUID, UUID) -> Void
-
-    init(profileID: UUID, reorder: @escaping (UUID, UUID) -> Void) {
-        self.profileID = profileID
-        self.reorder = reorder
-        super.init(frame: .zero)
-        registerForDraggedTypes([.usageAccountID])
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        guard sender.draggingPasteboard.string(forType: .usageAccountID).flatMap(UUID.init(uuidString:)) != profileID else { return [] }
-        return .move
-    }
-
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { draggingEntered(sender) }
-
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let value = sender.draggingPasteboard.string(forType: .usageAccountID),
-              let source = UUID(uuidString: value), source != profileID else { return false }
-        reorder(source, profileID)
-        return true
-    }
 }
 
 private final class HighlightMenuRow: NSView {
@@ -1796,59 +1398,5 @@ private final class HighlightMenuRow: NSView {
         let highlight = NSBezierPath(roundedRect: bounds.insetBy(dx: 4, dy: 2),
                                      xRadius: 6, yRadius: 6)
         highlight.fill()
-    }
-}
-
-
-private final class AccountButtonFlow: NSView {
-    private let buttons: [NSButton]
-    private let spacing: CGFloat = 8
-    private var lastLayoutWidth: CGFloat = 0
-
-    init(_ buttons: [NSButton]) {
-        self.buttons = buttons
-        super.init(frame: .zero)
-        buttons.forEach { addSubview($0) }
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override var isFlipped: Bool { true }
-
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric,
-               height: arrange(width: bounds.width > 0 ? bounds.width : 452, place: false))
-    }
-
-    override func layout() {
-        super.layout()
-        let width = bounds.width
-        guard width > 0 else { return }
-        _ = arrange(width: width, place: true)
-        if width != lastLayoutWidth {
-            lastLayoutWidth = width
-            invalidateIntrinsicContentSize()
-        }
-    }
-
-    private func arrange(width: CGFloat, place: Bool) -> CGFloat {
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        for button in buttons {
-            let size = button.intrinsicContentSize
-            let buttonWidth = min(ceil(size.width), width)
-            if x > 0, x + buttonWidth > width {
-                x = 0
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            if place {
-                button.frame = NSRect(x: x, y: y, width: buttonWidth, height: size.height)
-            }
-            x += buttonWidth + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        return y + rowHeight
     }
 }

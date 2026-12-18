@@ -83,6 +83,32 @@ final class UsageCoreTests: XCTestCase {
         XCTAssertEqual(config.mostAvailable?.window.remaining, 40)
     }
 
+    func testIntegratedAccountsReplaceLinkedProfilesWithoutLosingSavedSources() throws {
+        let identity = Identity(account: Account(type: "chatgpt", email: nil, planType: nil, workspaceName: nil),
+                                workspaceID: nil)
+        let original = Profile(id: UUID(), label: "Old label", identity: identity,
+                               snapshot: Snapshot(windows: []))
+        let saved = try XCTUnwrap(Profile.grok(label: "Manual", usedPercentage: 20, reset: nil))
+        var native = original
+        native.label = "Current label"
+        native.nativeProvider = "openai"
+        native.nativeAccountID = "codex"
+        native.snapshot = Snapshot(windows: [
+            Window(id: "codex:Primary", bucket: "Codex", slot: "Primary", minutes: 300, used: 10, reset: nil)
+        ])
+        var config = Configuration()
+        config.profiles = [original, saved]
+        config.linkedProfileIDs = [original.id]
+        config.integratedProfiles = [native]
+        let restored = try JSONDecoder().decode(Configuration.self, from: JSONEncoder().encode(config))
+        XCTAssertEqual(restored.displayProfiles.map(\.label), ["Manual", "Current label"])
+        XCTAssertEqual(restored.profiles.first?.label, "Old label")
+        XCTAssertEqual(restored.mostAvailable?.profile.id, original.id)
+        XCTAssertFalse(native.usesCodexCLI)
+        config.integratedProfiles = []
+        XCTAssertEqual(config.displayProfiles.map(\.id), [saved.id])
+    }
+
     private func profile(_ scenario: String) throws -> (UUID, URL) {
         let id = UUID()
         let home = try storage.home(id)

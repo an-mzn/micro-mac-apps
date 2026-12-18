@@ -518,6 +518,7 @@ struct SettingsView: View {
     /// Re-read whenever the sheet comes forward. Switching account happens in
     /// another app, so the user is always coming *back* here to see it — which
     /// makes returning focus the exact moment the old value is wrong.
+    @StateObject private var hostPreferences = HostPreferencesModel()
     @State private var accounts: [ProviderSummary] = []
     /// The providers the menu bar can show, from the same snapshots it draws.
     @State private var menuBarChoices: [MenuBarChoice] = []
@@ -1071,6 +1072,7 @@ struct SettingsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if UsageHost.managed { HostSavedAccountPreferences(host: hostPreferences) }
         }
         .formStyle(.grouped)
         // A row switched off jumps from one group to the other. Scoped to that
@@ -1139,6 +1141,19 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    private var notchVisibilitySelection: Binding<NotchVisibility> {
+        Binding(get: {
+            UsageHost.managed && !hostPreferences.state.notchEnabled ? .hidden : preferences.notchVisibility
+        }, set: { selection in
+            guard UsageHost.managed else {
+                preferences.notchVisibility = selection
+                return
+            }
+            if selection != .hidden { preferences.notchVisibility = selection }
+            hostPreferences.flag(\.notchEnabled, action: "notchEnabled").wrappedValue = selection != .hidden
+        })
+    }
+
     private var appearancePane: some View {
         Form {
             Section(L10n.t("Notch")) {
@@ -1146,6 +1161,9 @@ struct SettingsView: View {
                     ForEach(ResetTimeFormat.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .onChange(of: preferences.resetTimeFormat) { format in
+                    if UsageHost.managed { hostPreferences.send("showsCountdown", value: String(format == .remaining)) }
+                }
 
                 Text(preferences.resetTimeFormat.explanation)
                     .font(.caption)
@@ -1244,17 +1262,17 @@ struct SettingsView: View {
 
                 Toggle(L10n.t("Compact AI hover cards"), isOn: $preferences.compactAIHover)
 
-                Picker(L10n.t("Show"), selection: $preferences.notchVisibility) {
+                Picker(L10n.t("Show"), selection: notchVisibilitySelection) {
                     ForEach(NotchVisibility.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
 
-                Text(preferences.notchVisibility.explanation)
+                Text(notchVisibilitySelection.wrappedValue.explanation)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if preferences.notchVisibility == .onHover {
+                if notchVisibilitySelection.wrappedValue == .onHover {
                     Toggle(L10n.t("Keep open while a session is active"),
                            isOn: $preferences.keepOpenWhileSessionActive)
                     Text(L10n.t("The notch stays open while any session is working or waiting on you, and goes back to opening on hover once none is."))
@@ -1436,7 +1454,20 @@ struct SettingsView: View {
             // as chrome for the app itself — a sub-question of which icon to
             // show — rather than as the second place the limits appear.
             Section(L10n.t("Menu bar")) {
-                menuBarRows
+                if UsageHost.managed {
+                    Picker("Menu bar style", selection: hostPreferences.text(\.menuStyle, action: "menuStyle")) {
+                        Text("Usage").tag("usage")
+                        Text("Detailed").tag("detailed")
+                    }
+                    .pickerStyle(.segmented)
+                    if hostPreferences.state.menuStyle == "detailed" {
+                        menuBarLimitRows
+                    } else {
+                        HostMenuPreferences(host: hostPreferences)
+                    }
+                } else {
+                    menuBarRows
+                }
             }
 
             Section(L10n.t("Usage Limits")) {
@@ -1509,6 +1540,7 @@ struct SettingsView: View {
 
                 // "App icon", not "Icon": the picker above is about the
                 // notch, and on its own the word would read as another of it.
+                if !UsageHost.managed {
                 Picker(L10n.t("App icon"), selection: $preferences.appPresence) {
                     ForEach(AppPresence.allCases) { Text($0.title).tag($0) }
                 }
@@ -1518,6 +1550,8 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                }
 
                 Picker(L10n.t("Language"), selection: $preferences.language) {
                     ForEach(AppLanguage.allCases) { Text($0.title).tag($0) }
@@ -1819,9 +1853,7 @@ struct SettingsView: View {
             // says "General", and repeating it here would say it twice.
             Section {
                 if UsageHost.managed {
-                    Text("Usage controls startup and updates.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    HostGeneralPreferences(host: hostPreferences)
                 } else {
                 Toggle(L10n.t("Open Codenotch at login"), isOn: $preferences.launchAtLogin)
                 if let problem = preferences.launchAtLoginProblem {

@@ -48,6 +48,7 @@ targets:
     type: application
     platform: macOS
     sources:
+      - path: ../Sources/UsageShared/HostPreferences.swift
       - path: Sources
         excludes:
           # Notes for whoever next re-generates the vendored decoder. Left in the

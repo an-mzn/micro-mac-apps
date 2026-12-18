@@ -1,6 +1,6 @@
 # Usage
 
-Usage is a native macOS menu bar app and widget for tracking remaining Codex, Claude Code, Google Antigravity, and Grok allowance across accounts. It shows the last successful reading for each profile. Usage also bundles the Codenotch provider and session engine by Vinz (MIT), with an optional edge notch, the full integration settings and detailed usage in its menu. Open Settings → Notch to control it. See [engine credits and licence](NotchEngine/README.md).
+Usage is a native macOS menu bar app and widget for tracking remaining Codex, Claude Code, Google Antigravity, and Grok allowance across accounts. It shows the last successful reading for each profile. Usage also bundles the Codenotch provider and session engine by Vinz (MIT), with an optional edge notch, the full integration settings and detailed usage in its menu. Open Settings → Appearance to control the notch and menu bar. Accounts and General share the same settings window. See [engine credits and licence](NotchEngine/README.md).
 
 [MIT licence](LICENSE) · [Build from source](#build-from-source) · [Contributing](#contributing)
 
@@ -14,13 +14,11 @@ Build **Usage.app** using the instructions below, then open it from `dist/` or m
 
 Usage reads account limits from the Codex CLI. Use the CLI bundled with ChatGPT or install Codex separately.
 
-1. Open **Settings → Accounts** and choose **Add Codex Account…**. Enter a label such as Personal.
-2. Choose **Open Verification Page**, sign in to the intended ChatGPT account or workspace, and enter the one-time code shown in the app. If your browser already has another account open, use the account chooser or a separate browser profile. The app reads the account context from Codex before adding the profile.
-3. Repeat with a different label for the second account or workspace. Device code authorization must be enabled for the account and allowed by its workspace. If necessary, enable it in ChatGPT security settings.
+1. Open **Settings → Accounts → Additional Accounts**, choose Codex, and enter a profile name such as Personal.
+2. Click **Add Account**, then sign in using the new profile’s native account row. Already signed-in Codex profiles are discovered automatically.
+3. Enable the account in Accounts. Its readings are available to the notch, Usage menu and widget.
 
-The app checks for the CLI bundled in ChatGPT, then checks absolute PATH entries, Homebrew, and common user install locations. Choose a different executable in **Settings…**. The minimum verified CLI is **codex-cli 0.171.0-alpha.13.2** (bundled with ChatGPT on the test Mac). Other builds need the documented stdio handshake with `codexHome`, account reads, and ChatGPT device-code login. Older builds were not tested. [Codex App Server documentation](https://developers.openai.com/codex/app-server)
-
-The **Codex executable** setting is the path to the Codex command-line program (`codex`) that the app launches in the background to sign in and read allowance. Automatic discovery is the recommended setting. Choose a binary only if the app cannot find your Codex installation or you want to use another supported version.
+Existing Usage CLI profiles retain their saved credentials and credit history. The executable for these saved accounts can be selected in **Settings → General**; automatic discovery is the default.
 
 ## Connect Claude Code
 
@@ -45,7 +43,7 @@ Use absolute paths:
 
 If you already use a custom status line, call this helper from it with the same
 JSON input and discard the helper’s output. After Claude reports limits, open
-**Usage → Settings → Accounts → Add Claude Account…**, give it a label, and
+**Usage → Settings → Accounts → Saved Usage sources → Import usage source… → Claude status line snapshot**, give it a label, and
 select the generated JSON. Use a separate Claude Code configuration and
 snapshot path for each account. The snapshot contains only the reported
 percentages and reset timestamps. **Refresh All** rereads the file, and removing
@@ -61,7 +59,7 @@ Install `jq`, then run this command inside Antigravity with your own absolute pa
 /statusline /bin/bash '/absolute/path/to/scripts/antigravity-statusline.sh' '/absolute/path/to/google-personal.json'
 ```
 
-Once Antigravity reports quotas, choose **Settings → Accounts → Add Antigravity Account…**
+Once Antigravity reports quotas, choose **Settings → Accounts → Saved Usage sources → Import usage source… → Antigravity status line snapshot**
 in Usage and select the generated JSON file. Use a separate snapshot path for
 each account. The menu shows all reported percentage buckets. Widgets show up
 to two per account. **Refresh All** rereads the local file; Antigravity controls
@@ -75,7 +73,7 @@ API projects, and standalone Gemini CLI do not use this integration.
 ## Add Grok
 
 Open [Grok](https://grok.com/) and go to **Settings → Usage**. In Usage, choose
-**Settings → Accounts → Add Grok Account…**, then enter the weekly percentage
+**Settings → Accounts → Saved Usage sources → Import usage source… → Manual Grok reading**, then enter the weekly percentage
 **used** and optionally the reset date and time. Usage converts it to the
 percentage remaining and shows it in the menu and widgets.
 
@@ -96,7 +94,7 @@ python3 scripts/billing-snapshot.py copilot ~/usage-snapshots/copilot.json --use
 
 The helper prompts for the token without echoing it. Add
 `--premium-requests` if your plan uses GitHub’s premium request report.
-Then choose **Settings → Accounts → Add Copilot Account…** and select the JSON
+Then choose **Settings → Accounts → Saved Usage sources → Import usage source… → Copilot billing snapshot** and select the JSON
 file. Usage shows gross month-to-date Copilot AI credits or premium requests.
 The billing report does not establish your percentage remaining.
 [GitHub billing API](https://docs.github.com/en/rest/billing/usage)
@@ -110,7 +108,7 @@ python3 scripts/billing-snapshot.py deepseek ~/usage-snapshots/deepseek.json
 ```
 
 Enter your DeepSeek API key when prompted, then add the generated file from
-**Settings → Accounts → Add DeepSeek Account…**. Usage shows the available API
+**Settings → Accounts → Saved Usage sources → Import usage source… → DeepSeek billing snapshot**. Usage shows the available API
 balance for each reported currency. This does not measure DeepSeek chat limits.
 [DeepSeek balance API](https://api-docs.deepseek.com/api/get-user-balance/)
 

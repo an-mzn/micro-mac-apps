@@ -47,11 +47,11 @@ private struct AccountReading: Identifiable {
     init(profile: Profile) {
         id = profile.id
         label = profile.label
-        isClaude = profile.claudeSnapshotPath != nil
+        isClaude = profile.isClaude
         isGrok = profile.isGrok
         billingProvider = profile.billingProvider
         amounts = Array((profile.snapshot?.amounts ?? []).prefix(2))
-        isAntigravity = profile.antigravitySnapshotPath != nil
+        isAntigravity = profile.isAntigravity
         resetCount = profile.snapshot?.bankedResetCount
         let windows = profile.snapshot?.windows ?? []
         quotas = isAntigravity ? windows.prefix(2).map {
@@ -137,7 +137,7 @@ private struct UsageProvider: TimelineProvider {
         }
         do {
             let config = try Storage(root: root).load()
-            let accounts = config.profiles.map(AccountReading.init(profile:))
+            let accounts = config.displayProfiles.map(AccountReading.init(profile:))
             return UsageEntry(date: .now, accounts: accounts, refreshed: config.lastRefreshed,
                               status: accounts.isEmpty ? "Add an account in Usage" : nil)
         } catch { return UsageEntry(date: .now, accounts: [], refreshed: nil, status: "Could not read allowance") }

@@ -16,6 +16,7 @@ final class UsageHost {
     var onSettings: (() -> Void)?
     var onRefresh: (() -> Void)?
     var onProfiles: (() -> Void)?
+    var onMenuStyle: ((Bool) -> Void)?
 
     struct Reading: Codable {
         let id: String
@@ -42,7 +43,7 @@ final class UsageHost {
     }
 
     func start() {
-        for command in ["show", "hide", "settings", "refresh", "profiles", "quit"] {
+        for command in ["show", "hide", "settings", "refresh", "profiles", "settingsState", "quit"] {
             observers.append(center.addObserver(forName: Notification.Name(prefix + command), object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self else { return }
@@ -53,6 +54,7 @@ final class UsageHost {
                     case "settings": self.onSettings?()
                     case "refresh": self.onRefresh?()
                     case "profiles": self.onProfiles?()
+                    case "settingsState": self.onMenuStyle?(HostPreferencesBridge.read()?.menuStyle == "detailed")
                     default: NSApp.terminate(nil)
                     }
                 }
@@ -67,6 +69,7 @@ final class UsageHost {
                 }
             }
         }
+        onMenuStyle?(HostPreferencesBridge.read()?.menuStyle == "detailed")
         post("ready")
     }
 
@@ -76,6 +79,12 @@ final class UsageHost {
 
     func refreshUsage() { post("refreshUsage") }
     func quitUsage() { post("quitUsage") }
+
+    func requestVisibility(_ enabled: Bool) {
+        center.postNotificationName(Notification.Name(prefix + "settingsCommand"), object: nil,
+                                    userInfo: ["action": "notchEnabled", "value": String(enabled)],
+                                    options: .deliverImmediately)
+    }
 
     func publish(_ snapshots: [ProviderSnapshot], accounts: [ProviderSummary]) {
         let readings = snapshots.map { snapshot in

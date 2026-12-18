@@ -755,7 +755,13 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func openSettings() { onOpenSettings() }
     @objc private func openActivity() { Costs.showActivity() }
     @objc private func openFocus() { Tasks.showFocus() }
-    @objc private func quit() { NSApp.terminate(nil) }
+    @objc private func quit() {
+        if UsageHost.managed {
+            DistributedNotificationCenter.default().postNotificationName(
+                Notification.Name(HostPreferencesBridge.prefix + "quitUsage"), object: nil,
+                userInfo: nil, options: .deliverImmediately)
+        } else { NSApp.terminate(nil) }
+    }
 
     /// "Refresh all", as a row the menu stays open for.
     ///

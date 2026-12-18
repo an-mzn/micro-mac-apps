@@ -647,12 +647,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             statusItem.criticalLimit = preferences.criticalLimit
             statusItem.activityStyle = preferences.menuBarActivityStyle
 
+            usageHost?.onMenuStyle = { [weak statusItem] detailed in
+                if detailed { statusItem?.show() } else { statusItem?.hide() }
+            }
+
             preferences.$appPresence
                 .receive(on: RunLoop.main)
                 .sink { presence in
                     if UsageHost.managed {
                         NSApp.setActivationPolicy(.accessory)
-                        statusItem.hide()
+                        if HostPreferencesBridge.read()?.menuStyle == "detailed" { statusItem.show() }
+                        else { statusItem.hide() }
                     } else {
                         NSApp.setActivationPolicy(presence.activationPolicy)
                         if presence.wantsStatusItem { statusItem.show() } else { statusItem.hide() }
@@ -740,6 +745,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.$notchVisibility
                 .receive(on: RunLoop.main)
                 .sink { [weak fleet, weak self] visibility in
+                    if visibility == .hidden, self?.usageHost?.enabled == true {
+                        self?.usageHost?.requestVisibility(false)
+                    }
                     fleet?.apply(self?.usageHost?.enabled == false ? .hidden : visibility)
                 }
                 .store(in: &cancellables)

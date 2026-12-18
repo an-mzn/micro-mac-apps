@@ -45,12 +45,21 @@ enum Costs {
     static func decorate(_ snapshot: ProviderSnapshot) -> ProviderSnapshot {
         // The suite compares cells to what it fed in; the machine's own
         // accounts and transcripts must not leak into that.
-        guard !Runtime.isUnderTest,
-              let model = CostModels.model(for: snapshot.id) else { return snapshot }
+        guard !Runtime.isUnderTest else { return snapshot }
+        let model = CostModels.model(for: snapshot.id)
         var snapshot = snapshot
-        if snapshot.tokenUsage == nil { snapshot.tokenUsage = model.tokenUsage }
-        if model.account.provider == "codex", var usage = snapshot.tokenUsage {
-            usage.estimatedOnsiteWaterLitres = model.waterCalibration?.lifetimeLitres(for: usage.summary?.lifetimeTokens)
+        if snapshot.tokenUsage == nil { snapshot.tokenUsage = model?.tokenUsage }
+        if CodexProfile.isCodex(providerID: snapshot.id), var usage = snapshot.tokenUsage {
+            let preferred = model?.waterCalibration
+            let lifetimeTokens = usage.summary?.lifetimeTokens
+            usage.estimatedOnsiteWaterLitres = preferred?.lifetimeLitres(for: lifetimeTokens)
+                ?? WaterQueryCalibration.estimateLifetimeLitres(
+                    for: lifetimeTokens,
+                    preferred: preferred,
+                    localSamples: CostModels.all.filter {
+                        $0.account.provider == "codex" && $0.account.billing == .subscription
+                    }.compactMap(\.waterCalibration)
+                )
             snapshot.tokenUsage = usage
         }
         return snapshot

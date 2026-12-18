@@ -6,7 +6,9 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "UsageCore"),
-        .executableTarget(name: "Usage", dependencies: ["UsageCore"]),
+        .executableTarget(name: "Usage", dependencies: ["UsageCore"], path: "Sources",
+                          exclude: ["UsageCore", "UsageWidget", "UsageShared/RefreshUsageIntent.swift"],
+                          sources: ["Usage", "UsageShared/HostPreferences.swift"]),
         .testTarget(name: "UsageCoreTests", dependencies: ["UsageCore"])
     ]
 )

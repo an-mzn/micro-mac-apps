@@ -5,6 +5,12 @@ public struct Account: Codable, Equatable {
     public let email: String?
     public let planType: String?
     public let workspaceName: String?
+    public init(type: String, email: String?, planType: String?, workspaceName: String?) {
+        self.type = type
+        self.email = email
+        self.planType = planType
+        self.workspaceName = workspaceName
+    }
 }
 
 public struct AccountRead: Decodable {
@@ -23,6 +29,11 @@ public struct AccountRead: Decodable {
 public struct Identity: Codable, Equatable {
     public let account: Account
     public let workspaceID: String?
+
+    public init(account: Account, workspaceID: String?) {
+        self.account = account
+        self.workspaceID = workspaceID
+    }
 
     public var context: String {
         [account.email, account.workspaceName ?? workspaceID.map { "Workspace \($0.prefix(8))" },
@@ -51,6 +62,15 @@ public struct Window: Codable, Equatable {
     public let minutes: Int?
     public let used: Double
     public let reset: Date?
+
+    public init(id: String, bucket: String, slot: String, minutes: Int?, used: Double, reset: Date?) {
+        self.id = id
+        self.bucket = bucket
+        self.slot = slot
+        self.minutes = minutes
+        self.used = used
+        self.reset = reset
+    }
 
     public var bucketID: String {
         String(id.dropLast(slot.count + 1))
@@ -203,8 +223,15 @@ public struct Profile: Codable, Equatable, Identifiable {
     public var identity: Identity
     public var claudeSnapshotPath: String?
     public var antigravitySnapshotPath: String?
+    public var nativeProvider: String?
+    public var nativeAccountID: String?
+    public var nativeStale: Bool?
+    public var isEngineAccount: Bool { nativeAccountID != nil }
     public var isGrok: Bool { identity.account.type == "grok" }
-    public var usesCodexCLI: Bool { !isGrok && localSnapshotPath == nil }
+    public var isCodex: Bool { identity.account.type == "chatgpt" }
+    public var isClaude: Bool { claudeSnapshotPath != nil || nativeProvider == "claude" }
+    public var isAntigravity: Bool { antigravitySnapshotPath != nil || nativeProvider == "gemini" }
+    public var usesCodexCLI: Bool { !isEngineAccount && !isGrok && localSnapshotPath == nil }
 
     public static func grok(id: UUID = UUID(), label: String, usedPercentage: Double, reset: Date?) -> Profile? {
         guard (0...100).contains(usedPercentage) else { return nil }
@@ -233,6 +260,15 @@ public struct Profile: Codable, Equatable, Identifiable {
 
 public struct Configuration: Codable, Equatable {
     public var profiles: [Profile] = []
+    /// Read-only projections of the engine's active accounts. Local Usage
+    /// credentials and snapshot files remain owned by original profiles.
+    public var integratedProfiles: [Profile]? = nil
+    public var linkedProfileIDs: [UUID]? = nil
+    public var displayProfiles: [Profile] {
+        let linked = Set(linkedProfileIDs ?? [])
+        let native = integratedProfiles ?? []
+        return profiles.filter { !linked.contains($0.id) } + native
+    }
     public var lastRefreshed: Date?
     public var minutes = 15
     public var binary: String?
@@ -247,7 +283,7 @@ public struct Configuration: Codable, Equatable {
     public init() {}
 
     public var mostAvailable: (profile: Profile, window: Window)? {
-        profiles.compactMap { profile -> (profile: Profile, window: Window)? in
+        displayProfiles.compactMap { profile -> (profile: Profile, window: Window)? in
             let windows = (profile.snapshot?.windows ?? []).filter { $0.minutes == 300 || $0.minutes == 10_080 }
             let primary = windows.filter { $0.bucketID == "codex" }
             let candidates = primary.isEmpty ? windows : primary
@@ -257,13 +293,15 @@ public struct Configuration: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case profiles, lastRefreshed, minutes, binary, menuProfile, menuWindow, menuWeeklyWindow
+        case profiles, integratedProfiles, linkedProfileIDs, lastRefreshed, minutes, binary, menuProfile, menuWindow, menuWeeklyWindow
         case menuShowsMostAvailable, menuShowsLogo, resetDisplayTimeLeft, automaticAccountSorting, accountSortOrder
     }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         profiles = try values.decodeIfPresent([Profile].self, forKey: .profiles) ?? []
+        integratedProfiles = try values.decodeIfPresent([Profile].self, forKey: .integratedProfiles)
+        linkedProfileIDs = try values.decodeIfPresent([UUID].self, forKey: .linkedProfileIDs)
         lastRefreshed = try values.decodeIfPresent(Date.self, forKey: .lastRefreshed)
         minutes = try values.decodeIfPresent(Int.self, forKey: .minutes) ?? 15
         binary = try values.decodeIfPresent(String.self, forKey: .binary)

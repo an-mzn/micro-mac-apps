@@ -22,6 +22,20 @@ struct WaterQueryCalibration: Equatable, Sendable {
         return litres.isFinite ? litres : nil
     }
 
+    /// Accounts with sparse local history borrow the aggregate tokens-per-query
+    /// ratio from the locally indexed Codex accounts.
+    static func estimateLifetimeLitres(for lifetimeTokens: Int?,
+                                       preferred: WaterQueryCalibration?,
+                                       localSamples: [WaterQueryCalibration]) -> Double? {
+        guard let lifetimeTokens, lifetimeTokens >= 0 else { return nil }
+        if lifetimeTokens == 0 { return 0 }
+        if let estimate = preferred?.lifetimeLitres(for: lifetimeTokens) { return estimate }
+        let samples = localSamples.filter { $0.tokens > 0 && $0.rootTurns > 0 }
+        let pooled = WaterQueryCalibration(tokens: samples.reduce(0) { $0 + $1.tokens },
+                                           rootTurns: samples.reduce(0) { $0 + $1.rootTurns })
+        return pooled.lifetimeLitres(for: lifetimeTokens)
+    }
+
     /// Both estimates use the same query count and the study's mean rates.
     static func formatWaterAndEnergy(_ litres: Double?, locale: Locale = L10n.locale) -> String {
         guard let litres, litres.isFinite, litres >= 0 else { return "—" }

@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import UsageCore
 
 /// Usage owns the lifecycle of the bundled provider/overlay engine. The helper
@@ -18,10 +19,13 @@ final class NotchIntegration: NSObject {
     var onChange: (() -> Void)?
     var onRefresh: (() -> Void)?
     var onQuit: (() -> Void)?
+    var onSettingsCommand: ((String, String) -> Void)?
 
     private var bundleURL: URL {
         Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/Usage.app")
     }
+
+    var isRunning: Bool { running?.isTerminated == false }
 
     var available: Bool { FileManager.default.fileExists(atPath: bundleURL.path) }
 
@@ -71,6 +75,7 @@ final class NotchIntegration: NSObject {
             notification.addObserver(self, selector: #selector(engineChanged(_:)), name: Notification.Name(prefix + "readings"), object: nil)
             notification.addObserver(self, selector: #selector(refreshRequested(_:)), name: Notification.Name(prefix + "refreshUsage"), object: nil)
             notification.addObserver(self, selector: #selector(quitRequested(_:)), name: Notification.Name(prefix + "quitUsage"), object: nil)
+            notification.addObserver(self, selector: #selector(settingsCommand(_:)), name: Notification.Name(prefix + "settingsCommand"), object: nil)
         }
         launching = true
         let configuration = NSWorkspace.OpenConfiguration()
@@ -93,6 +98,17 @@ final class NotchIntegration: NSObject {
     @objc private func engineChanged(_ message: Notification) { onChange?() }
     @objc private func refreshRequested(_ message: Notification) { onRefresh?() }
     @objc private func quitRequested(_ message: Notification) { onQuit?() }
+
+    @objc private func settingsCommand(_ message: Notification) {
+        guard let action = message.userInfo?["action"] as? String,
+              let value = message.userInfo?["value"] as? String else { return }
+        DispatchQueue.main.async { [weak self] in self?.onSettingsCommand?(action, value) }
+    }
+
+    func publishSettings(_ state: HostPreferencesState) {
+        do { try HostPreferencesBridge.write(state) } catch { return }
+        send("settingsState")
+    }
 
     func stop() {
         terminating = true
@@ -173,10 +189,76 @@ final class NotchIntegration: NSObject {
         defaults.set(imported.union(ids.map(\.uuidString)).sorted(), forKey: "notchNamesImported")
     }
 
-    var readings: [Reading] {
+    /// Project engine accounts into the existing menu/widget data format. A
+    /// unique email match keeps the original Usage profile ID and credit
+    /// details; unmatched engine accounts receive a stable local ID.
+    func integratedAccounts(for configuration: Configuration) -> (profiles: [Profile], linked: [UUID])? {
+        guard let accounts = loadReadings() else { return nil }
+        var linked = Set(configuration.linkedProfileIDs ?? [])
+        let old = configuration.integratedProfiles ?? []
+        var result: [Profile] = []
+        for reading in accounts {
+            let address = reading.account?.lowercased()
+            let candidates = configuration.profiles.filter {
+                reading.provider == "openai" && $0.usesCodexCLI && address != nil &&
+                $0.identity.account.email?.lowercased() == address
+            }
+            let matches = accounts.filter { $0.provider == reading.provider && address != nil && $0.account?.lowercased() == address }
+            let legacy = candidates.count == 1 && matches.count == 1 ? candidates.first : nil
+            if let legacy { linked.insert(legacy.id) }
+            let id = legacy?.id ?? stableID(for: reading.id)
+            let previous = old.first { $0.id == id }
+            let nativeWindows = reading.windows.compactMap { item -> Window? in
+                guard let fraction = item.usedFraction, fraction.isFinite else { return nil }
+                let minutes = item.duration.map { Int(($0 / 60).rounded()) }
+                let existing = ["primary", "secondary", "weekly", "weekly_all", "session"].contains(item.id)
+                    ? legacy?.snapshot?.windows.first { $0.minutes == minutes && minutes != nil && $0.bucketID == "codex" }
+                    : nil
+                let bucket = reading.provider == "openai" ? "codex" : item.label
+                return Window(id: existing?.id ?? "engine:\(item.id):\(item.label)",
+                              bucket: existing?.bucket ?? bucket, slot: existing?.slot ?? item.label,
+                              minutes: minutes, used: min(100, max(0, fraction * 100)), reset: item.resetsAt)
+            }
+            // Other native integrations remain accessible in the full
+            // provider menu even when they publish counts rather than quotas.
+            guard !nativeWindows.isEmpty || legacy != nil else { continue }
+            let oldSnapshot = legacy?.snapshot
+            // Retain the legacy detailed windows and credit/reset data while
+            // replacing the linked account's actual quota readings.
+            let retained = (oldSnapshot?.windows ?? []).filter { window in
+                !nativeWindows.contains { $0.id == window.id || ($0.minutes == window.minutes && window.bucketID == "codex") }
+            }
+            let windows = nativeWindows + retained
+            var profile = legacy ?? Profile(id: id, label: reading.name,
+                identity: Identity(account: Account(type: reading.provider == "openai" ? "chatgpt" : reading.provider,
+                    email: reading.account, planType: reading.plan, workspaceName: nil), workspaceID: nil))
+            profile.label = reading.name
+            profile.nativeProvider = reading.provider
+            profile.nativeAccountID = reading.id
+            profile.nativeStale = reading.stale
+            let at = previous?.snapshot?.windows == windows
+                ? previous?.snapshot?.at ?? Date()
+                : Date()
+            profile.snapshot = Snapshot(at: at, windows: windows, creditBalance: oldSnapshot?.creditBalance,
+                unlimitedCredits: oldSnapshot?.unlimitedCredits, bankedResetCount: oldSnapshot?.bankedResetCount,
+                bankedResetExpirations: oldSnapshot?.bankedResetExpirations, amounts: oldSnapshot?.amounts)
+            result.append(profile)
+        }
+        return (result, linked.sorted { $0.uuidString < $1.uuidString })
+    }
+
+    private func stableID(for providerID: String) -> UUID {
+        let bytes = Array(SHA256.hash(data: Data(("usage-engine:" + providerID).utf8)))
+        return UUID(uuid: (bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+    }
+
+    var readings: [Reading] { loadReadings() ?? [] }
+
+    private func loadReadings() -> [Reading]? {
         let url = bridgeFolder.appendingPathComponent("notch-readings.json")
         guard let data = try? Data(contentsOf: url),
-              let values = try? JSONDecoder().decode([Reading].self, from: data) else { return [] }
+              let values = try? JSONDecoder().decode([Reading].self, from: data) else { return nil }
         return values
     }
 }

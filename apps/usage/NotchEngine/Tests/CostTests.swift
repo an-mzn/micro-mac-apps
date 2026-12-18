@@ -73,6 +73,26 @@ final class CostTests: XCTestCase {
         XCTAssertEqual(water - base, NotchLayout.codexWaterMetricHeight, accuracy: 0.001)
     }
 
+    func testLifetimeWaterUsesPooledCodexSamplesWhenAccountHistoryIsSparse() throws {
+        let first = WaterQueryCalibration(tokens: 100_000, rootTurns: 10)
+        let second = WaterQueryCalibration(tokens: 300_000, rootTurns: 20)
+        let sparse = WaterQueryCalibration(tokens: 10_000, rootTurns: 1)
+        let samples = [first, second]
+        let expected = 1_000_000.0 * 30 / 400_000 * 0.97 / 1000
+        for preferred in [nil, sparse] {
+            let estimate = WaterQueryCalibration.estimateLifetimeLitres(
+                for: 1_000_000, preferred: preferred, localSamples: samples)
+            XCTAssertEqual(try XCTUnwrap(estimate), expected, accuracy: 0.000001)
+        }
+        XCTAssertEqual(WaterQueryCalibration.estimateLifetimeLitres(
+            for: 1_000_000, preferred: first, localSamples: samples),
+            first.lifetimeLitres(for: 1_000_000))
+        XCTAssertNil(WaterQueryCalibration.estimateLifetimeLitres(
+            for: 1_000_000, preferred: nil, localSamples: [sparse]))
+        XCTAssertEqual(WaterQueryCalibration.estimateLifetimeLitres(
+            for: 0, preferred: nil, localSamples: []), 0)
+    }
+
     func testOfficialModelPricingTakesPriorityAndMatchesDottedNames() throws {
         let document = """
         ### Standard pricing data
