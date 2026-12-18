@@ -39,7 +39,7 @@ enum GeminiCLIUsage {
     /// entirely rather than showing a zero for a tool that was never installed.
     static func read(
         root: URL = GeminiCLIUsage.sessionsRoot,
-        now: Date = Date()
+        now: Date = Date(), pricer: Pricer? = nil
     ) -> GeminiTokenUsage? {
         let manager = FileManager.default
         guard let projects = try? manager.contentsOfDirectory(
@@ -47,7 +47,7 @@ enum GeminiCLIUsage {
         ) else { return nil }
 
         let startOfMonth = GeminiTokenUsage.startOfMonth(now: now)
-        var entries: [(at: Date, tokens: Int, calls: Int)] = []
+        var entries: [GeminiTokenUsage.MeteredCall] = []
 
         for project in projects {
             let chats = project.appendingPathComponent("chats")
@@ -66,13 +66,13 @@ enum GeminiCLIUsage {
                 if let modified, modified < startOfMonth { continue }
 
                 guard let text = try? String(contentsOf: session, encoding: .utf8) else { continue }
-                entries.append(contentsOf: calls(in: text))
+                entries.append(contentsOf: calls(in: text, pricer: pricer))
             }
         }
-        return GeminiTokenUsage.bucket(entries, now: now)
+        return GeminiTokenUsage.metered(entries, now: now)
     }
 
-    private static func calls(in text: String) -> [(at: Date, tokens: Int, calls: Int)] {
+    private static func calls(in text: String, pricer: Pricer?) -> [GeminiTokenUsage.MeteredCall] {
         var answered: [String: Record] = [:]
         for line in text.split(separator: "\n") {
             guard let data = line.data(using: .utf8),
@@ -88,7 +88,15 @@ enum GeminiCLIUsage {
 
         return answered.values.compactMap { record in
             guard let stamp = record.timestamp, let at = parse(stamp) else { return nil }
-            return (at: at, tokens: record.tokens?.total ?? 0, calls: 1)
+            let tokens = record.tokens
+            var dollars: Double?
+            if let model = record.model, let tokens, let input = tokens.input, let output = tokens.output,
+               let cached = tokens.cached, let thoughts = tokens.thoughts, let tool = tokens.tool,
+               cached <= input, input + output + thoughts + tool == tokens.total {
+                dollars = pricer?.local(model: model, input: input - cached + tool, output: output + thoughts,
+                                        cacheRead: cached, cacheWrite: 0)
+            }
+            return .init(at: at, tokens: tokens?.total ?? 0, calls: 1, dollars: dollars)
         }
     }
 
@@ -99,18 +107,29 @@ enum GeminiCLIUsage {
         let id: String?
         let type: String?
         let timestamp: String?
+        let model: String?
         let tokens: Tokens?
     }
 
     private struct Tokens: Decodable {
         let total: Int
+        let input: Int?
+        let output: Int?
+        let cached: Int?
+        let thoughts: Int?
+        let tool: Int?
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             total = try container.decodeIfPresent(Int.self, forKey: .total) ?? 0
+            input = try container.decodeIfPresent(Int.self, forKey: .input)
+            output = try container.decodeIfPresent(Int.self, forKey: .output)
+            cached = try container.decodeIfPresent(Int.self, forKey: .cached)
+            thoughts = try container.decodeIfPresent(Int.self, forKey: .thoughts)
+            tool = try container.decodeIfPresent(Int.self, forKey: .tool)
         }
 
-        private enum CodingKeys: String, CodingKey { case total }
+        private enum CodingKeys: String, CodingKey { case total, input, output, cached, thoughts, tool }
     }
 
     /// The CLI writes fractional seconds, but not on every record, and

@@ -6,6 +6,9 @@ final class QoderUsageTests: XCTestCase {
         let windows = try QoderUsage.windows(fromJSON: #"{"totalQuota":{"quotaSummary":{"usedValue":25.5,"limitValue":100}},"sharedQuota":{"quotaSummary":{"usedValue":10,"limitValue":100}},"nextResetAt":1700000000000}"#)
         XCTAssertEqual(windows.count, 1)
         XCTAssertEqual(windows[0].usedFraction!, 0.1775, accuracy: 0.000001)
+        XCTAssertEqual(windows[0].monetary?.spent, 35.5)
+        XCTAssertEqual(windows[0].monetary?.remaining, 164.5)
+        XCTAssertEqual(windows[0].monetary?.unitRate, .qoderCredit)
         XCTAssertEqual(windows[0].resetsAt, Date(timeIntervalSince1970: 1700000000))
     }
 

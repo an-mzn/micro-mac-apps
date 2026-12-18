@@ -38,7 +38,7 @@ struct CostAccount: Identifiable, Equatable {
     }
 
     var transcriptsRoot: URL {
-        configDirectory.appendingPathComponent(provider == "codex" ? "sessions" : "projects")
+        configDirectory.appendingPathComponent(provider == "codex" ? "sessions" : provider == "antigravity" ? "brain" : "projects")
     }
 }
 
@@ -80,6 +80,12 @@ final class CostAccountStore: ObservableObject {
         }
         for p in CodexProfile.discover(configuredSlugs: codexSlugs) {
             list.append(apply(CostAccount(id: p.id, provider: "codex", name: p.displayName, configDirectory: p.configDirectory)))
+        }
+        let antigravitySlugs = Set(configured.filter { $0.family == .antigravity }.map(\.slug))
+        for p in AntigravityProfile.discover(configuredSlugs: antigravitySlugs, hasCredential: { _ in true }) {
+            guard FileManager.default.fileExists(atPath: p.brainDirectory.path),
+                  !AntigravityCLIGeminiUsage.usesAPIKey(store: p.configDirectory) else { continue }
+            list.append(apply(CostAccount(id: p.id, provider: "antigravity", name: p.displayName, configDirectory: p.configDirectory)))
         }
         if list != accounts { accounts = list }
     }
@@ -146,6 +152,7 @@ final class CostAccountStore: ObservableObject {
             }
             return
         }
+        guard a.provider == "claude" else { return }
         let claudeSlugs = Set(Preferences.storedConfiguredProfiles().filter { $0.family == .claude }.map(\.slug))
         guard let profile = ClaudeProfile.discover(configuredSlugs: claudeSlugs).first(where: { $0.id == id }) else { return }
         Task.detached(priority: .utility) {

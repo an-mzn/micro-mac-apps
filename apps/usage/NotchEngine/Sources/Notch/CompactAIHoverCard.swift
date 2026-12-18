@@ -8,6 +8,10 @@ struct CompactAIHoverCard: View {
     var now: Date = Date()
 
     static let size = CGSize(width: 164, height: 98)
+    // The countdown can extend the card, but the shape's curves must retain
+    // the same base dimensions as the compact card in every position.
+    static let contourCornerSpan: CGFloat = 98
+    static let bezelJoinRadius: CGFloat = NotchLayout.curlRadius
     private static let spacing: CGFloat = 22
     private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 21.5, weight: .light)
 
@@ -95,28 +99,56 @@ struct CompactAIHoverCard: View {
         return (amounts.spent.map(MoneyFormat.usd) ?? "—", amounts.left.map(MoneyFormat.usd) ?? "—")
     }
 
+    private static func reportedReading(for snapshot: ProviderSnapshot) -> (reading: UsageMonetaryReading, primary: Bool)? {
+        func read(_ window: LimitWindow) -> UsageMonetaryReading? {
+            if let money = window.money {
+                return .init(currency: money.currency, spent: money.spent, remaining: money.remaining)
+            }
+            return window.monetary
+        }
+        if let headline = snapshot.headline, let reading = read(headline) { return (reading, true) }
+        // A provider's additional prepaid balance or billed spend may be
+        // available even when its main ring is a non-monetary quota.
+        // A partial source is not the whole Gemini API account.
+        if snapshot.id == "gemini-api" { return nil }
+        for window in snapshot.windows {
+            if let reading = read(window) { return (reading, false) }
+        }
+        return nil
+    }
+
     static func dollarAmounts(for snapshot: ProviderSnapshot) -> (spent: Double?, left: Double?) {
-        if let money = snapshot.headline?.money {
-            let prices = PriceTable.shared
-            return (prices.dollars(money.spent, currency: money.currency),
-                    prices.dollars(money.remaining, currency: money.currency))
+        if let reported = reportedReading(for: snapshot), reported.primary {
+            let amounts = PriceTable.shared.dollars(reported.reading)
+            return (amounts.spent, amounts.remaining)
         }
         let period = CompactSpendPeriod(window: snapshot.headline)
         let cost = CostModels.model(for: snapshot.id)
         let estimate = period != nil && cost?.compactSpendPeriod == period ? cost?.compactEstimate : nil
-        let fraction = snapshot.headline?.usedFraction
-        return (estimate?.spentUSD ?? (period != nil && estimate == nil && fraction == 0 ? 0 : nil),
-                estimate?.remainingUSD ?? (fraction == 1 ? 0 : nil))
+        if let estimate, estimate.spentUSD != nil || estimate.remainingUSD != nil {
+            return (estimate.spentUSD, estimate.remainingUSD)
+        }
+        if let reported = reportedReading(for: snapshot) {
+            let amounts = PriceTable.shared.dollars(reported.reading)
+            return (amounts.spent, amounts.remaining)
+        }
+        return (nil, nil)
     }
 
     private static func readings(for snapshot: ProviderSnapshot) -> [Reading] {
         let values = dollarValues(for: snapshot)
-        let reported = snapshot.headline?.money != nil
+        let evidence = reportedReading(for: snapshot)
+        let reported = evidence?.primary == true
+        let creditEquivalent = evidence?.reading.unitRate != nil
+        let extraBalance = evidence?.primary == false && evidence?.reading.spent == nil
+            && evidence?.reading.remaining != nil && values.spent == "—"
         return [
             Reading(value: values.spent, label: L10n.t("Spent"),
-                    spokenLabel: reported ? nil : L10n.t("API-equivalent spend since reset")),
-            Reading(value: values.left, label: L10n.t("Left"),
-                    spokenLabel: reported ? nil : L10n.t("Estimated API-equivalent allowance left"))
+                    spokenLabel: creditEquivalent ? L10n.t("Credit-equivalent spend") :
+                        reported ? nil : L10n.t("API-equivalent spend since reset")),
+            Reading(value: values.left, label: extraBalance ? L10n.t("Balance") : L10n.t("Left"),
+                    spokenLabel: creditEquivalent ? L10n.t("Credit-equivalent allowance left") :
+                        reported || extraBalance ? nil : L10n.t("Estimated API-equivalent allowance left"))
         ]
     }
 

@@ -849,30 +849,41 @@ extension CostStore {
     /// Price each model and context tier separately. Summing all turns before
     /// checking context length would incorrectly charge long-context prices
     /// for every short request in a busy week.
-    func compactSpendBreakdown(from: Int, to: Int, pricer: Pricer) -> CompactSpendBreakdown {
+    enum ModelScope: Sendable { case gemini, thirdParty }
+    func compactSpendBreakdown(from: Int, to: Int, pricer: Pricer, scope: ModelScope? = nil) -> CompactSpendBreakdown {
         guard from <= to else { return CompactSpendBreakdown() }
         var result = CompactSpendBreakdown()
         queue.sync {
             let sql = """
-            SELECT model, (input + cache_read + cache_write > ?3) AS long_context,
+            SELECT model, (input + cache_read + cache_write) AS context_size,
                    SUM(input), SUM(output), SUM(cache_read), SUM(cache_write)
-            FROM usage_event WHERE ts >= ?1 AND ts <= ?2 GROUP BY model, long_context
+            FROM usage_event WHERE ts >= ?1 AND ts <= ?2 GROUP BY model, context_size
             """
             guard let statement = prepare(sql) else { return }
             defer { sqlite3_finalize(statement) }
             sqlite3_bind_int64(statement, 1, Int64(from))
             sqlite3_bind_int64(statement, 2, Int64(to))
-            sqlite3_bind_int64(statement, 3, Int64(ModelPrice.longContextThreshold))
+            var matched: [String: ModelPrice] = [:]
+            var unknown: Set<String> = []
             while sqlite3_step(statement) == SQLITE_ROW {
+                let model = text(statement, 0) ?? ""
+                let gemini = ModelPrice.key(model).hasPrefix("gemini-")
+                if let scope, (scope == .gemini) != gemini { continue }
                 let input = Int(sqlite3_column_int64(statement, 2))
                 let output = Int(sqlite3_column_int64(statement, 3))
                 let cached = Int(sqlite3_column_int64(statement, 4))
                 let write = Int(sqlite3_column_int64(statement, 5))
                 let tokens = input + output + cached + write
                 result.totalTokens += tokens
-                guard let amount = pricer.local(model: text(statement, 0) ?? "",
-                    input: input, output: output, cacheRead: cached, cacheWrite: write,
-                    longContext: sqlite3_column_int(statement, 1) != 0) else { continue }
+                if unknown.contains(model) { continue }
+                guard let price = matched[model] ?? ModelPrice.matching(model, in: pricer.prices) else {
+                    unknown.insert(model)
+                    continue
+                }
+                matched[model] = price
+                let threshold = price.contextThreshold ?? ModelPrice.longContextThreshold
+                let rates = Int(sqlite3_column_int64(statement, 1)) > threshold ? price.longContext ?? price.standard : price.standard
+                let amount = rates.cost(input: input, output: output, cacheRead: cached, cacheWrite: write) * pricer.rate
                 result.usd += amount
                 result.pricedTokens += tokens
             }
@@ -927,7 +938,7 @@ extension CostStore {
     /// Reprice recent comparable cycles at today's rates. A partially
     /// observed or exhausted cycle is not a reliable capacity calibration.
     func compactHistoricalCapacities(for period: CompactSpendPeriod, plan: String,
-                                     now: Int, pricer: Pricer) -> [HistoricalAllowanceCapacity] {
+                                     now: Int, pricer: Pricer, scope: ModelScope? = nil) -> [HistoricalAllowanceCapacity] {
         var samples: [(reset: Int, first: Int, firstFraction: Double, last: Int, fraction: Double)] = []
         queue.sync {
             guard let st = prepare("""
@@ -952,7 +963,7 @@ extension CostStore {
         return samples.compactMap { sample in
             let start = sample.reset - period.durationSeconds
             guard sample.firstFraction <= 0.05 || (sample.first - start <= period.durationSeconds / 5 && sample.firstFraction <= 0.15),
-                  sample.last >= start, let spend = compactSpend(from: start, to: min(sample.last, sample.reset - 1), pricer: pricer),
+                  sample.last >= start, let spend = compactSpendBreakdown(from: start, to: min(sample.last, sample.reset - 1), pricer: pricer, scope: scope).reliableSpend,
                   spend > 0 else { return nil }
             return HistoricalAllowanceCapacity(usd: spend / sample.fraction, fraction: sample.fraction, observedAt: sample.last)
         }

@@ -24,6 +24,8 @@ final class ApifyUsageTests: XCTestCase {
         let monthly = try monthly()
         XCTAssertEqual(monthly.usedText, "$1,200.60")
         XCTAssertEqual(monthly.detail, "$1,200.60 of $1,500.00")
+        XCTAssertEqual(monthly.monetary?.spent, 1200.6)
+        XCTAssertEqual(try XCTUnwrap(monthly.monetary?.remaining), 299.4, accuracy: 0.00001)
     }
 
     func testTheWindowRollsOverWhenTheCycleEnds() throws {
@@ -56,6 +58,8 @@ final class ApifyUsageTests: XCTestCase {
             XCTAssertNil(monthly.usedFraction, "no cap means no share of it, not 0%")
             XCTAssertEqual(monthly.usedText, "$1,200.60")
             XCTAssertEqual(monthly.detail, "$1,200.60 this cycle")
+            XCTAssertEqual(monthly.monetary?.spent, 1200.6)
+            XCTAssertNil(monthly.monetary?.remaining)
             XCTAssertNotNil(monthly.resetsAt, "the cycle still ends when Apify says it does")
         }
     }

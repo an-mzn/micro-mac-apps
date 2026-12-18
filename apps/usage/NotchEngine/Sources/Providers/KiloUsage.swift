@@ -156,6 +156,7 @@ enum KiloUsage {
             used: 0,
             usedText: formatted,
             detail: L10n.t("\(formatted) left"),
+            monetary: .init(remaining: balance),
             prefersUsedText: true
         )
     }

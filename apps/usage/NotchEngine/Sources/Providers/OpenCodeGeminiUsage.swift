@@ -38,7 +38,7 @@ enum OpenCodeGeminiUsage {
     /// entirely rather than showing a zero for a tool that was never installed.
     static func read(
         database: URL = OpenCodeGeminiUsage.database,
-        now: Date = Date()
+        now: Date = Date(), pricer: Pricer? = nil
     ) -> GeminiTokenUsage? {
         guard let db = SQLiteStore.open(database) else { return nil }
         defer { sqlite3_close(db) }
@@ -52,10 +52,10 @@ enum OpenCodeGeminiUsage {
         let rows = SQLiteStore.rows(
             in: db,
             sql: schema.geminiUsageSQL(startOfMonth: startOfMonth),
-            columns: 7
+            columns: 8
         )
 
-        let entries: [(at: Date, tokens: Int, calls: Int)] = rows.compactMap { row in
+        let entries: [GeminiTokenUsage.MeteredCall] = rows.compactMap { row in
             guard let milliseconds = Double(row[0]) else { return nil }
             // A stored total wins: 1.x can record one without the breakdown.
             // 2.x has no such key, so it reads as 0 and the five components are
@@ -63,8 +63,14 @@ enum OpenCodeGeminiUsage {
             // 1.x's `input` excludes the cache and the sum includes it.
             let total = Int(row[1]) ?? 0
             let tokens = total > 0 ? total : (2...6).reduce(0) { $0 + (Int(row[$1]) ?? 0) }
-            return (at: Date(timeIntervalSince1970: milliseconds / 1000), tokens: tokens, calls: 1)
+            var dollars: Double?
+            if let input = Int(row[2]), let output = Int(row[3]),
+               !row[7].isEmpty, (2...6).reduce(0, { $0 + (Int(row[$1]) ?? 0) }) == tokens {
+                dollars = pricer?.local(model: row[7], input: input, output: output + (Int(row[4]) ?? 0),
+                                       cacheRead: Int(row[5]) ?? 0, cacheWrite: Int(row[6]) ?? 0)
+            }
+            return .init(at: Date(timeIntervalSince1970: milliseconds / 1000), tokens: tokens, calls: 1, dollars: dollars)
         }
-        return GeminiTokenUsage.bucket(entries, now: now)
+        return GeminiTokenUsage.metered(entries, now: now)
     }
 }

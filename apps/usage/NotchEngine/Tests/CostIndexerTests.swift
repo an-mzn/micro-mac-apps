@@ -53,6 +53,22 @@ final class CostIndexerTests: XCTestCase {
         }
     }
 
+    func testAntigravityIndexesOnlyCompletedMeteredCallsAndDeduplicatesSteps() throws {
+        let logs = dir.appendingPathComponent("conversation/.system_generated/logs")
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        let transcript = logs.appendingPathComponent("transcript.jsonl")
+        let call = #"{"step_index":1,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-01T10:00:00Z","model":"gemini-4-carbon-high","input_tokens":1000,"cache_read_tokens":1000,"output_tokens":100}"# + "\n"
+        let incomplete = #"{"step_index":2,"type":"PLANNER_RESPONSE","status":"RUNNING","created_at":"2026-12-01T10:00:00Z","model":"gemini-4-carbon-high","input_tokens":5000,"output_tokens":0}"# + "\n"
+        try (call + call + incomplete).write(to: transcript, atomically: false, encoding: .utf8)
+        let indexer = try XCTUnwrap(CostIndexer(store: store, root: dir, format: .antigravity))
+        scan(indexer)
+        XCTAssertEqual(store.stats().events, 1)
+        let pricer = Pricer(prices: [.init(model: "gemini-4-carbon", input: 4, output: 20, cacheRead: 0.2, cacheWrite: 4)], rate: 1)
+        let spend = store.compactSpendBreakdown(from: 0, to: Int(Date().timeIntervalSince1970), pricer: pricer, scope: .gemini)
+        XCTAssertEqual(spend.totalTokens, 2100)
+        XCTAssertEqual(try XCTUnwrap(spend.reliableSpend), 0.0062, accuracy: 0.000001)
+    }
+
     func testCodexReindexesLegacyDuplicatesAndResumesCumulativeCounters() throws {
         let file = dir.appendingPathComponent("rollout.jsonl")
         func token(_ stamp: String, total: Int) -> String {

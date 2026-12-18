@@ -76,7 +76,7 @@ enum AmpUsage {
             let hourly = money(rate)
             return Reading(plan: L10n.t("Free"), windows: [
                 LimitWindow(id: "free", label: L10n.t("Free allowance"),
-                            usedFraction: (total - remaining) / total),
+                            usedFraction: (total - remaining) / total, monetary: .init(remaining: remaining)),
                 LimitWindow(id: "freeBalance", label: L10n.t("Free balance"),
                             detail: L10n.t("\(balance) of \(allowance) left")),
                 LimitWindow(id: "replenishment", label: L10n.t("Replenishment"),

@@ -93,6 +93,63 @@ final class CostTests: XCTestCase {
             for: 0, preferred: nil, localSamples: []), 0)
     }
 
+    func testMeteredGeminiSourcesNeverFillMissingSpend() {
+        let now = Date()
+        let known = GeminiTokenUsage.metered([.init(at: now, tokens: 100, calls: 1, dollars: 0.25)], now: now)
+        let missing = GeminiTokenUsage.metered([.init(at: now, tokens: 100, calls: 1, dollars: nil)], now: now)
+        XCTAssertEqual(known.monthlyUSD, 0.25)
+        XCTAssertEqual(GeminiTokenUsage.zero.adding(known).monthlyUSD, 0.25)
+        XCTAssertNil(known.adding(missing).monthlyUSD)
+    }
+
+    func testScopedSpendOnlyUsesMatchingModels() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try XCTUnwrap(CostStore(url: folder.appendingPathComponent("scope.sqlite")))
+        let models = ["gemini-4-carbon", "claude-opus-5"]
+        let events = models.map { model in
+            UsageEvent(ts: 10, sessionId: "fixture", dedupeKey: model, project: "/fixture", cwd: "/fixture",
+                       branch: nil, model: model, input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0, ccVersion: nil)
+        }
+        store.commit(events: events, path: "/fixture/transcript.jsonl", inode: 1, size: 1, offset: 1, mtime: 0)
+        let pricer = Pricer(prices: [ModelPrice(model: models[0], input: 4, output: 20, cacheRead: 0.2, cacheWrite: 4),
+                                      ModelPrice(model: models[1], input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25)], rate: 1)
+        XCTAssertEqual(store.compactSpendBreakdown(from: 0, to: 20, pricer: pricer, scope: .gemini).reliableSpend, 4)
+        XCTAssertEqual(store.compactSpendBreakdown(from: 0, to: 20, pricer: pricer, scope: .thirdParty).reliableSpend, 5)
+    }
+
+    func testPublishedProviderPricesAndUnits() throws {
+        let anthropic = """
+        | Model | Base input tokens | 5m cache writes | 1h cache writes | Cache hits and refreshes | Output tokens |
+        | --- | --- | --- | --- | --- | --- |
+        | Claude Opus 5 | $5 | $6.25 | $10 | $0.50 | $25 |
+        | Claude Sonnet 5 | $3 | $3.75 | $6 | $0.30 | $15 |
+        | Claude Haiku 5.5 (for prompts up to 100,000 tokens) | $0.10 | $0.125 | $0.20 | $0.01 | $0.50 |
+        | Claude Haiku 5.5 (for prompts over 100,000 tokens) | $0.50 | $0.625 | $1 | $0.05 | $2.50 |
+        """
+        let rates = ProviderPricing.anthropic(Data(anthropic.utf8))
+        XCTAssertEqual(rates.count, 3)
+        let haiku = try XCTUnwrap(ModelPrice.matching("claude-haiku-5.5", in: rates))
+        XCTAssertEqual(haiku.contextThreshold, 100_000)
+        XCTAssertEqual(haiku.longContext?.output, 2.5)
+        let google = """
+        # Prices
+        ## Gemini Carbon {#gemini-4-carbon}
+        Standard
+        <table><tr><th>Input price</th><th>None</th><th>$4.00</th></tr>
+        <tr><td>Output price</td><td>None</td><td>$20.00</td></tr>
+        <tr><td>Context caching price</td><td>None</td><td>$0.20</td></tr></table>
+        """
+        let gemini = try XCTUnwrap(ModelPrice.matching("gemini-4-carbon-high", in: ProviderPricing.google(Data(google.utf8))))
+        XCTAssertEqual(gemini.input, 4)
+        XCTAssertEqual(gemini.output, 20)
+        XCTAssertEqual(gemini.cacheRead, 0.2)
+        XCTAssertEqual(ProviderUnitRate.kiroCredit.parse(Data("$0.04 per credit".utf8)), 0.04)
+        XCTAssertEqual(ProviderUnitRate.qoderCredit.parse(Data("$20 USD / 1,500 Credits".utf8)), 20.0 / 1500)
+        XCTAssertEqual(ProviderUnitRate.githubAICredit.parse(Data("1 AI credit = $0.01 USD".utf8)), 0.01)
+        XCTAssertNil(ProviderUnitRate.githubAICredit.parse(Data("1 premium request = $0.01 USD".utf8)))
+    }
+
     func testOfficialModelPricingTakesPriorityAndMatchesDottedNames() throws {
         let document = """
         ### Standard pricing data

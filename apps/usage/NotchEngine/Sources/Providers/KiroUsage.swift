@@ -63,6 +63,7 @@ enum KiroUsage {
                 id: "credits",
                 label: L10n.t("Credits"),
                 usedFraction: usedFraction,
+                monetary: credits.map { .init(spent: $0.used, remaining: max(0, $0.total - $0.used), unitRate: .kiroCredit) },
                 resetsAt: resetsAt,
                 duration: monthly ? monthlyDuration : nil
             ))

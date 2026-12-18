@@ -155,7 +155,7 @@ final class CostModel: ObservableObject {
         let dbName = "agentcost-\(account.id).sqlite"
         store = CostStore(url: dir.appendingPathComponent(dbName))
         indexer = Runtime.isUnderTest ? nil : store.flatMap {
-            CostIndexer(store: $0, root: account.transcriptsRoot, format: account.provider == "codex" ? .codex : .claude)
+            CostIndexer(store: $0, root: account.transcriptsRoot, format: account.provider == "codex" ? .codex : account.provider == "antigravity" ? .antigravity : .claude)
         }
 
         guard let indexer else { return }
@@ -346,10 +346,16 @@ final class CostModel: ObservableObject {
         let through = period.end()
         let fraction = compactUsedFraction
         let plan = compactPlan
+        let scope: CostStore.ModelScope?
+        if account.provider == "antigravity" {
+            if period.windowID.hasPrefix("gemini-") { scope = .gemini }
+            else if period.windowID.hasPrefix("3p-") { scope = .thirdParty }
+            else { compactEstimate = nil; return }
+        } else { scope = nil }
         Task.detached(priority: .utility) {
-            let spend = store.compactSpendBreakdown(from: period.startsAt, to: through, pricer: pricer)
-            let history = store.compactHistoricalCapacities(for: period, plan: plan, now: through, pricer: pricer)
-            let estimate = CompactAllowanceEstimate.calculate(spend: spend, fraction: fraction, history: history, now: through)
+            let spend = store.compactSpendBreakdown(from: period.startsAt, to: through, pricer: pricer, scope: scope)
+            let history = store.compactHistoricalCapacities(for: period, plan: plan, now: through, pricer: pricer, scope: scope)
+            let estimate = scope != nil && spend.totalTokens == 0 ? nil : CompactAllowanceEstimate.calculate(spend: spend, fraction: fraction, history: history, now: through)
             await MainActor.run {
                 guard self.compactSpendGeneration == generation, self.compactSpendPeriod == period else { return }
                 if self.compactEstimate != estimate { self.compactEstimate = estimate }

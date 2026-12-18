@@ -37,6 +37,13 @@ struct CostSettingsPane: View {
                          ?? L10n.t("Bundled rates"))
                         .foregroundStyle(.secondary)
                 }
+                ForEach(["anthropic", "google", "mistral", "kiroCredit", "qoderCredit", "githubAICredit"], id: \.self) { source in
+                    LabeledContent(["anthropic": "Anthropic", "google": "Google Gemini", "mistral": "Mistral", "kiroCredit": "Kiro credits", "qoderCredit": "Qoder credits", "githubAICredit": "GitHub AI credits"][source] ?? source) {
+                        Text(prices.providerPricesUpdatedAt[source]?.formatted(date: .abbreviated, time: .shortened)
+                             ?? L10n.t("Awaiting refresh"))
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 LabeledContent(L10n.t("Plan catalog")) {
                     HStack(spacing: 8) {
                         Text(L10n.t("\(catalog.plans.count) plans")).foregroundStyle(.secondary)
@@ -44,7 +51,7 @@ struct CostSettingsPane: View {
                     }
                 }
                 Button(L10n.t("Refresh now")) { prices.refreshIfDue(force: true); catalog.refreshIfDue(force: true) }
-                Text(L10n.t("Exchange rates and API prices refresh daily from public sources, including OpenAI’s official pricing. Subscription list prices come from the bundled catalog and editable plans.json. Currency conversions are estimates; billing amounts are set by the provider."))
+                Text(L10n.t("Exchange rates and published model and credit prices refresh daily. The compact card uses provider-reported money or recorded token and credit usage. Remaining API-equivalent allowance uses recent comparable reset cycles when available. A blank amount means the provider has not supplied enough information to calculate it."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

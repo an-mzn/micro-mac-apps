@@ -58,7 +58,7 @@ enum DroidUsage {
             let formatted = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"),
                                    Double(whole) / 100)
             all.append(LimitWindow(id: "extra", group: extraGroup, label: L10n.t("Extra usage balance"),
-                                   used: whole, usedText: L10n.t("$\(formatted)")))
+                                   used: whole, usedText: L10n.t("$\(formatted)"), monetary: .init(remaining: cents / 100)))
         }
         return Reading(windows: all, block: block(for: standardWindows))
     }

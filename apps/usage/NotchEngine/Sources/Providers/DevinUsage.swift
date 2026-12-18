@@ -55,7 +55,7 @@ enum DevinUsage {
             let formatted = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"),
                                    Double(cents) / 100)
             windows.append(LimitWindow(id: "overage", group: extraGroup, label: overageLabel,
-                                       used: cents, usedText: L10n.t("$\(formatted)")))
+                                       used: cents, usedText: L10n.t("$\(formatted)"), monetary: .init(remaining: micros / 1_000_000)))
         }
         guard !windows.isEmpty else { throw UsageProviderError.badResponse(status: 0) }
         return windows

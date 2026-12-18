@@ -59,7 +59,7 @@ enum AntigravityCLIGeminiUsage {
     /// row rather than showing a zero for a tool that was never set up.
     static func read(
         stores: [URL] = AntigravityCLIGeminiUsage.stores,
-        now: Date = Date()
+        now: Date = Date(), pricer: Pricer? = nil
     ) -> GeminiTokenUsage? {
         let manager = FileManager.default
         // shortcut: the store's current settings decide for its whole history, so calls made before a switch between Google sign-in and an API key are attributed by today's mode; upgrade to the per-call api_provider (24 = API_PROVIDER_GOOGLE_GEMINI) in conversations/<id>.db gen_metadata if that ever matters.
@@ -70,7 +70,7 @@ enum AntigravityCLIGeminiUsage {
         guard !brains.isEmpty else { return nil }
 
         let startOfMonth = GeminiTokenUsage.startOfMonth(now: now)
-        var entries: [(at: Date, tokens: Int, calls: Int)] = []
+        var entries: [GeminiTokenUsage.MeteredCall] = []
 
         for conversation in brains.joined() {
             let transcript = conversation.appendingPathComponent(
@@ -83,13 +83,13 @@ enum AntigravityCLIGeminiUsage {
             if let modified, modified < startOfMonth { continue }
 
             guard let text = try? String(contentsOf: transcript, encoding: .utf8) else { continue }
-            entries.append(contentsOf: calls(in: text))
+            entries.append(contentsOf: calls(in: text, pricer: pricer))
         }
-        return GeminiTokenUsage.bucket(entries, now: now)
+        return GeminiTokenUsage.metered(entries, now: now)
     }
 
-    private static func calls(in text: String) -> [(at: Date, tokens: Int, calls: Int)] {
-        var answered: [Int: (at: Date, tokens: Int, calls: Int)] = [:]
+    private static func calls(in text: String, pricer: Pricer?) -> [GeminiTokenUsage.MeteredCall] {
+        var answered: [Int: GeminiTokenUsage.MeteredCall] = [:]
         for line in text.split(separator: "\n") {
             guard let data = line.data(using: .utf8),
                   let record = try? JSONDecoder().decode(Record.self, from: data),
@@ -102,7 +102,12 @@ enum AntigravityCLIGeminiUsage {
             // date is not a later version of the call, so it is skipped above.
             let tokens = (record.input_tokens ?? 0) + (record.cache_read_tokens ?? 0)
                 + (record.output_tokens ?? 0)
-            answered[step] = (at: at, tokens: tokens, calls: 1)
+            var dollars: Double?
+            if let model = record.model, let input = record.input_tokens,
+               let output = record.output_tokens, let cached = record.cache_read_tokens {
+                dollars = pricer?.local(model: model, input: input, output: output, cacheRead: cached, cacheWrite: 0)
+            }
+            answered[step] = .init(at: at, tokens: tokens, calls: 1, dollars: dollars)
         }
         return Array(answered.values)
     }
@@ -113,6 +118,7 @@ enum AntigravityCLIGeminiUsage {
     private struct Record: Decodable {
         let step_index: Int?
         let created_at: String?
+        let model: String?
         let input_tokens: Int?
         let cache_read_tokens: Int?
         let output_tokens: Int?

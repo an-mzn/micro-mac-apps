@@ -47,27 +47,31 @@ enum HermesGeminiUsage {
         // `last_seen` is epoch seconds as a REAL. Filtering in SQL keeps the
         // read to this month's sessions however long the user has run Hermes.
         let startOfMonth = Int(GeminiTokenUsage.startOfMonth(now: now).timeIntervalSince1970)
+        let hasActualCost = SQLiteStore.rows(in: db, sql: "PRAGMA table_info(session_model_usage)", columns: 2)
+            .contains { $0[1] == "actual_cost_usd" }
+        let costColumn = hasActualCost ? "actual_cost_usd" : "NULL"
         let rows = SQLiteStore.rows(
             in: db,
             sql: """
             SELECT last_seen,
                    input_tokens + cache_read_tokens + cache_write_tokens + output_tokens,
-                   api_call_count
+                   api_call_count, \(costColumn)
             FROM session_model_usage
             WHERE billing_provider = 'gemini'
               AND last_seen >= \(startOfMonth)
             """,
-            columns: 3
+            columns: 4
         )
 
-        let entries: [(at: Date, tokens: Int, calls: Int)] = rows.compactMap { row in
+        let entries: [GeminiTokenUsage.MeteredCall] = rows.compactMap { row in
             guard let seconds = Double(row[0]) else { return nil }
-            return (
+            let actual = Double(row[3]).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            return .init(
                 at: Date(timeIntervalSince1970: seconds),
                 tokens: Int(row[1]) ?? 0,
-                calls: Int(row[2]) ?? 0
+                calls: Int(row[2]) ?? 0, dollars: actual
             )
         }
-        return GeminiTokenUsage.bucket(entries, now: now)
+        return GeminiTokenUsage.metered(entries, now: now)
     }
 }

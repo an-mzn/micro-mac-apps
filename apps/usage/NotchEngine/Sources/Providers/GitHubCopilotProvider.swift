@@ -54,8 +54,7 @@ actor GitHubCopilotProvider: UsageProvider {
             fidelity: .official,
             status: .ok,
             windows: windows,
-            headlineID: windows.contains { $0.id == "premium_interactions" }
-                ? "premium_interactions" : windows.first?.id,
+            headlineID: windows.first?.id,
             plan: GitHubCopilotUsage.plan(from: data)
         )
     }
@@ -166,7 +165,7 @@ struct GitHubCopilotCredentials: Sendable {
 }
 
 enum GitHubCopilotUsage {
-    private static let order = ["premium_interactions", "chat", "completions"]
+    private static let order = ["ai_credits", "premium_interactions", "chat", "completions"]
 
     static func plan(from data: Data) -> String? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -204,7 +203,8 @@ enum GitHubCopilotUsage {
         if let entitlement, entitlement > 0 {
             let consumed = used ?? max(0, entitlement - (remaining ?? entitlement))
             return LimitWindow(id: id, label: label(for: id),
-                               usedFraction: max(0, consumed / entitlement), resetsAt: reset,
+                               usedFraction: max(0, consumed / entitlement),
+                               monetary: id == "ai_credits" && (used != nil || remaining != nil) ? .init(spent: consumed, remaining: remaining ?? max(0, entitlement - consumed), unitRate: .githubAICredit) : nil, resetsAt: reset,
                                duration: monthlyDuration(endingAt: reset))
         }
         if let remaining, remaining >= 0, used == nil {
@@ -249,6 +249,7 @@ enum GitHubCopilotUsage {
 
     private static func label(for id: String) -> String {
         switch id {
+        case "ai_credits": return "AI credits"
         case "premium_interactions": return "Premium requests"
         case "chat":                return "Chat requests"
         case "completions":         return "Completions"

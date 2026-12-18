@@ -423,6 +423,7 @@
 		CE7941411CF97F758DFEDFC6 /* GeminiAPICredentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1129EFF4C8EC8C89508CBA81 /* GeminiAPICredentials.swift */; };
 		CEB63782B55B17817B1A941F /* prices-default.json in Resources */ = {isa = PBXBuildFile; fileRef = E2FEE9F060FEC7AA73E7E415 /* prices-default.json */; };
 		CECB2AF26BFABD5AD6BEFB7E /* OMLXMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73530D02F6BB209A77EF7584 /* OMLXMetrics.swift */; };
+		CEDD6961F70C8B7DC1A74E95 /* ProviderPricing.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFF4EE23F681AC2BBDDE017C /* ProviderPricing.swift */; };
 		CF16CC4A54E6C044E0CB6CDA /* AmpProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26298E9D3EF87E37BB840A6E /* AmpProviderTests.swift */; };
 		CF7AA211F43DF329FF7E7A28 /* MuseUsage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E90352476A8D8B9D0AADBA4 /* MuseUsage.swift */; };
 		D091CA2F85CC9914A8A2BF9B /* ApifyCredentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0FACD24CD556CD49B06FD2 /* ApifyCredentials.swift */; };
@@ -988,6 +989,7 @@
 		DE881C6E475E67344E67EC5D /* CustomEndpoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomEndpoint.swift; sourceTree = "<group>"; };
 		DED276ACCF7CB99CB5746DE4 /* LocalTokenLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTokenLedger.swift; sourceTree = "<group>"; };
 		DFAFEE649F43941A88F4A5DA /* GrokLocalProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrokLocalProvider.swift; sourceTree = "<group>"; };
+		DFF4EE23F681AC2BBDDE017C /* ProviderPricing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderPricing.swift; sourceTree = "<group>"; };
 		DFFBFF47BE28BC331AB5F704 /* ClaudeDesktopUsageCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeDesktopUsageCacheTests.swift; sourceTree = "<group>"; };
 		E0008FEB005E4DB5CEE8F8C8 /* ProviderRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderRing.swift; sourceTree = "<group>"; };
 		E02BBC677884B170521C813B /* KiroCLI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KiroCLI.swift; sourceTree = "<group>"; };
@@ -1201,6 +1203,7 @@
 				303EABA1B094654D696C2EE6 /* CostSettingsPane.swift */,
 				56E23A8EA866CCD8B9A1BF8E /* CostStore.swift */,
 				5404D2621AB77F0C9EC2D1BA /* Pricing.swift */,
+				DFF4EE23F681AC2BBDDE017C /* ProviderPricing.swift */,
 				7C1DAAA669A2A77448FBEC75 /* TokenUsage.swift */,
 			);
 			path = Costs;
@@ -2161,6 +2164,7 @@
 				EA188C27F6B9AB5592D577EE /* ProviderAccount.swift in Sources */,
 				49259FAE208B197E12369861 /* ProviderGlyph.swift in Sources */,
 				1C932F696D6A5C8BC7886298 /* ProviderOrder.swift in Sources */,
+				CEDD6961F70C8B7DC1A74E95 /* ProviderPricing.swift in Sources */,
 				9C2CAE4D25109787D557D2CA /* ProviderRing.swift in Sources */,
 				45B893AD1D073E7DCF12B911 /* QianwenUsage.swift in Sources */,
 				5AB611516CDFA677197CAFAD /* QoderSite.swift in Sources */,

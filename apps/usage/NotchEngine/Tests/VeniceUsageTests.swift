@@ -16,6 +16,8 @@ final class VeniceUsageTests: XCTestCase {
         let window = try window(fixture)
         XCTAssertEqual(window.id, VeniceUsage.headlineID)
         XCTAssertEqual(window.usedText, "$50.23")
+        XCTAssertEqual(window.monetary?.remaining, 50.23)
+        XCTAssertNil(window.monetary?.spent)
         XCTAssertNil(window.usedFraction)
         XCTAssertTrue(window.prefersUsedText)
         XCTAssertEqual(window.detail, "$50.23 · 100.02 DIEM · 25.00 bundled credits")

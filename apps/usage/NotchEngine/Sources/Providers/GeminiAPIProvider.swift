@@ -71,7 +71,8 @@ actor GeminiAPIProvider: UsageProvider {
 
     func fetchSnapshot() async throws -> ProviderSnapshot {
         let now = Date()
-        let sources = sources(now: now)
+        let pricer = await MainActor.run { Pricer(prices: PriceTable.shared.prices, rate: 1) }
+        let sources = sources(now: now, pricer: pricer)
         // Not an error and not a missing sign-in: none of the four tools has
         // ever run here, so there is genuinely nothing being metered.
         guard !sources.isEmpty else {
@@ -86,13 +87,13 @@ actor GeminiAPIProvider: UsageProvider {
     /// tooltip's rows do not shuffle between refreshes. A reader answering
     /// `nil` means its tool was never installed, which is not the same as a
     /// zero and must not be shown as one.
-    private func sources(now: Date) -> [GeminiTokenSource] {
+    private func sources(now: Date, pricer: Pricer) -> [GeminiTokenSource] {
         let readings: [(id: String, name: String, usage: GeminiTokenUsage?)] = [
-            ("cli", "Gemini CLI", GeminiCLIUsage.read(root: cliRoot, now: now)),
-            ("opencode", "OpenCode", OpenCodeGeminiUsage.read(database: openCodeDatabase, now: now)),
+            ("cli", "Gemini CLI", GeminiCLIUsage.read(root: cliRoot, now: now, pricer: GeminiAPICredentials.authType(at: settingsFile) == "gemini-api-key" ? pricer : nil)),
+            ("opencode", "OpenCode", OpenCodeGeminiUsage.read(database: openCodeDatabase, now: now, pricer: pricer)),
             ("hermes", "Hermes", HermesGeminiUsage.read(database: hermesDatabase, now: now)),
             ("antigravity-cli", "Antigravity CLI",
-             AntigravityCLIGeminiUsage.read(stores: antigravityStores, now: now))
+             AntigravityCLIGeminiUsage.read(stores: antigravityStores, now: now, pricer: pricer))
         ]
         return readings.compactMap { reading in
             reading.usage.map {
@@ -129,6 +130,14 @@ actor GeminiAPIProvider: UsageProvider {
                     String(format: L10n.t("%@ / %@ tokens"),
                            UsageFormat.tokens(total.tokensThisMonth), UsageFormat.tokens($0))
                 },
+                monetary: total.monthlyUSD.map { spent in
+                    let remaining = budget.flatMap { limit in
+                        total.tokensThisMonth > 0
+                            ? spent / Double(total.tokensThisMonth) * Double(max(0, limit - total.tokensThisMonth))
+                            : nil
+                    }
+                    return .init(spent: spent, remaining: remaining)
+                },
                 resetsAt: month?.end,
                 duration: month?.duration
             ),
@@ -146,7 +155,8 @@ actor GeminiAPIProvider: UsageProvider {
                 id: $0.id,
                 label: "\($0.name) · this month",
                 used: $0.usage.tokensThisMonth,
-                usedText: UsageFormat.tokens($0.usage.tokensThisMonth)
+                usedText: UsageFormat.tokens($0.usage.tokensThisMonth),
+                monetary: $0.usage.monthlyUSD.map { .init(spent: $0) }
             )
         }
 

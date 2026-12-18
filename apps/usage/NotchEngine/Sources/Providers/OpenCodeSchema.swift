@@ -75,7 +75,8 @@ enum OpenCodeSchema {
                json_extract(data, '$.tokens.output'),
                json_extract(data, '$.tokens.reasoning'),
                json_extract(data, '$.tokens.cache.read'),
-               json_extract(data, '$.tokens.cache.write')
+               json_extract(data, '$.tokens.cache.write'),
+               COALESCE(json_extract(data, '$.model.modelID'), json_extract(data, '$.modelID'))
         FROM \(table)
         WHERE \(OpenCodeSchema.assistantPredicate(for: self))
           AND \(OpenCodeSchema.providerPredicate)

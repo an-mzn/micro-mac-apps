@@ -61,6 +61,7 @@ enum QoderUsage {
         return [LimitWindow(id: "credits", label: L10n.t("Credits"),
                             usedFraction: used / total,
                             usedText: "\(used.formatted()) / \(total.formatted())",
+                            monetary: .init(spent: used, remaining: max(0, total - used), unitRate: .qoderCredit),
                             resetsAt: reset, prefersUsedText: true)]
     }
 }

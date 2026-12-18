@@ -462,6 +462,8 @@ final class CursorEnterpriseUsageTests: XCTestCase {
         XCTAssertEqual(windows.map(\.id), ["included"])
         XCTAssertEqual(windows[0].label, "Included usage")
         XCTAssertEqual(windows[0].usedFraction ?? -1, 6907.0 / 45000.0, accuracy: 0.0001)
+        XCTAssertEqual(windows[0].monetary?.spent, 69.07)
+        XCTAssertEqual(windows[0].monetary?.remaining, 380.93)
     }
 
     func testUnusedTeamOnDemandIsOmitted() throws {

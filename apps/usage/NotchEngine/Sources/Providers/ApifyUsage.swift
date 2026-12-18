@@ -45,6 +45,7 @@ enum ApifyUsage {
                 label: L10n.t("Monthly usage"),
                 usedText: money(used),
                 detail: L10n.t("\(money(used)) this cycle"),
+                monetary: .init(spent: used),
                 resetsAt: end,
                 duration: duration
             )]
@@ -58,6 +59,7 @@ enum ApifyUsage {
             usedFraction: used / cap,
             usedText: money(used),
             detail: L10n.t("\(money(used)) of \(money(cap))"),
+            monetary: .init(spent: used, remaining: max(0, cap - used)),
             resetsAt: end,
             duration: duration
         )]

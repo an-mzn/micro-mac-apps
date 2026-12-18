@@ -61,6 +61,7 @@ enum VeniceUsage {
             used: 0,
             usedText: text,
             detail: parts.joined(separator: " · "),
+            monetary: usd.map { .init(remaining: $0) },
             resetsAt: date(payload["nextEpochBegins"]),
             prefersUsedText: true
         )]

@@ -76,9 +76,10 @@ enum CursorUsage {
                                        usedFraction: models, resetsAt: resetsAt,
                                        duration: duration))
         }
-        if let api = percent(plan["apiPercentUsed"]), api > 0 {
+        let apiMoney = spendWindow(plan, id: "api", label: L10n.t("API usage"), resetsAt: resetsAt, duration: duration)?.monetary
+        if let api = percent(plan["apiPercentUsed"]), api > 0 || apiMoney != nil {
             windows.append(LimitWindow(id: "api", label: L10n.t("API usage"),
-                                       usedFraction: api, resetsAt: resetsAt,
+                                       usedFraction: api, monetary: apiMoney, resetsAt: resetsAt,
                                        duration: duration))
         }
         if let onDemand = spendWindow(usage["onDemand"], id: "on_demand",
@@ -122,6 +123,7 @@ enum CursorUsage {
               let used = (bucket["used"] as? NSNumber)?.doubleValue
         else { return nil }
         return LimitWindow(id: id, label: label, usedFraction: used / limit,
+                           monetary: .init(spent: used / 100, remaining: max(0, limit - used) / 100),
                            resetsAt: resetsAt, duration: duration)
     }
 

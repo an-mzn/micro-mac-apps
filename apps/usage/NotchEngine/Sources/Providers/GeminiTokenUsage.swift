@@ -14,6 +14,7 @@ struct GeminiTokenUsage: Equatable {
     var tokensThisMonth = 0
     var tokensToday = 0
     var callsThisMonth = 0
+    var monthlyUSD: Double? = nil
 
     static let zero = GeminiTokenUsage()
 
@@ -21,8 +22,16 @@ struct GeminiTokenUsage: Equatable {
         GeminiTokenUsage(
             tokensThisMonth: tokensThisMonth + other.tokensThisMonth,
             tokensToday: tokensToday + other.tokensToday,
-            callsThisMonth: callsThisMonth + other.callsThisMonth
+            callsThisMonth: callsThisMonth + other.callsThisMonth,
+            monthlyUSD: combinedSpend(other)
         )
+    }
+
+    private func combinedSpend(_ other: GeminiTokenUsage) -> Double? {
+        guard tokensThisMonth == 0 || monthlyUSD != nil,
+              other.tokensThisMonth == 0 || other.monthlyUSD != nil,
+              monthlyUSD != nil || other.monthlyUSD != nil else { return nil }
+        return (monthlyUSD ?? 0) + (other.monthlyUSD ?? 0)
     }
 
     /// Local, deliberately. `Calendar.current` would follow the user's chosen
@@ -38,6 +47,22 @@ struct GeminiTokenUsage: Equatable {
     /// away files and rows that cannot contribute before parsing them.
     static func startOfMonth(now: Date, calendar: Calendar = GeminiTokenUsage.calendar) -> Date {
         calendar.dateInterval(of: .month, for: now)!.start
+    }
+
+    struct MeteredCall {
+        let at: Date
+        let tokens: Int
+        let calls: Int
+        let dollars: Double?
+    }
+
+    static func metered(_ entries: [MeteredCall], now: Date) -> GeminiTokenUsage {
+        var usage = bucket(entries.map { ($0.at, $0.tokens, $0.calls) }, now: now)
+        let month = entries.filter { $0.tokens > 0 && calendar.isDate($0.at, equalTo: now, toGranularity: .month) }
+        if !month.isEmpty, month.allSatisfy({ $0.dollars != nil }) {
+            usage.monthlyUSD = month.compactMap(\.dollars).reduce(0, +)
+        }
+        return usage
     }
 
     /// The one place a timestamp turns into a window.

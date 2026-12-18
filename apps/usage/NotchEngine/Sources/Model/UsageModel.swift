@@ -21,6 +21,16 @@ enum Fidelity: String, Codable, Equatable {
 
 /// A provider-reported money balance. The percentage is derived from these
 /// exact account amounts; the amounts themselves come from the provider.
+/// A provider can report actual spend, a balance, or both without publishing
+/// a budget. Credits remain in their original units until a verified rate is
+/// applied, and missing values never become zero.
+struct UsageMonetaryReading: Codable, Equatable, Sendable {
+    var currency: String = "USD"
+    var spent: Double? = nil
+    var remaining: Double? = nil
+    var unitRate: ProviderUnitRate? = nil
+}
+
 struct UsageMoneyBreakdown: Codable, Equatable, Sendable {
     let currency: String
     let spent: Double
@@ -159,6 +169,7 @@ struct LimitWindow: Identifiable, Codable, Equatable {
     let detail: String?
     /// Structured money data for providers whose account is metered in money.
     let money: UsageMoneyBreakdown?
+    let monetary: UsageMonetaryReading?
     /// Optional display override for `used` — used when the raw count would
     /// be the wrong unit (e.g. a dollar balance formatted as "$14.28").
     let usedText: String?
@@ -172,7 +183,7 @@ struct LimitWindow: Identifiable, Codable, Equatable {
 
     init(id: String, group: String? = nil, label: String, usedFraction: Double? = nil,
          remaining: Int? = nil, used: Int? = nil, usedText: String? = nil, detail: String? = nil,
-         money: UsageMoneyBreakdown? = nil, resetsAt: Date? = nil,
+         money: UsageMoneyBreakdown? = nil, monetary: UsageMonetaryReading? = nil, resetsAt: Date? = nil,
          duration: TimeInterval? = nil, bandOverride: UsageBand? = nil,
          prefersUsedText: Bool = false) {
         self.id = id
@@ -184,6 +195,7 @@ struct LimitWindow: Identifiable, Codable, Equatable {
         self.usedText = usedText
         self.detail = detail
         self.money = money
+        self.monetary = monetary
         self.resetsAt = resetsAt
         self.duration = duration
         self.bandOverride = bandOverride
@@ -191,7 +203,7 @@ struct LimitWindow: Identifiable, Codable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, group, label, usedFraction, remaining, used, detail, money, usedText, resetsAt, duration, bandOverride, prefersUsedText
+        case id, group, label, usedFraction, remaining, used, detail, money, monetary, usedText, resetsAt, duration, bandOverride, prefersUsedText
     }
 
     init(from decoder: Decoder) throws {
@@ -204,6 +216,7 @@ struct LimitWindow: Identifiable, Codable, Equatable {
         self.used = try container.decodeIfPresent(Int.self, forKey: .used)
         self.detail = try container.decodeIfPresent(String.self, forKey: .detail)
         self.money = try container.decodeIfPresent(UsageMoneyBreakdown.self, forKey: .money)
+        self.monetary = try container.decodeIfPresent(UsageMonetaryReading.self, forKey: .monetary)
         self.usedText = try container.decodeIfPresent(String.self, forKey: .usedText)
         self.resetsAt = try container.decodeIfPresent(Date.self, forKey: .resetsAt)
         self.duration = try container.decodeIfPresent(TimeInterval.self, forKey: .duration)
@@ -221,6 +234,7 @@ struct LimitWindow: Identifiable, Codable, Equatable {
         try container.encodeIfPresent(used, forKey: .used)
         try container.encodeIfPresent(detail, forKey: .detail)
         try container.encodeIfPresent(money, forKey: .money)
+        try container.encodeIfPresent(monetary, forKey: .monetary)
         try container.encodeIfPresent(usedText, forKey: .usedText)
         try container.encodeIfPresent(resetsAt, forKey: .resetsAt)
         try container.encodeIfPresent(duration, forKey: .duration)

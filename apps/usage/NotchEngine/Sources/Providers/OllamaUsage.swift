@@ -141,10 +141,10 @@ enum OllamaUsage {
                 if headlineID == nil { headlineID = "requests" }
             }
 
-            if let cost = usageUSD, cost > 0 {
+            if let cost = usageUSD, cost >= 0, cost.isFinite {
                 windows.append(LimitWindow(
                     id: "cost", label: L10n.t("Cost"),
-                    usedText: money(cost), detail: money(cost),
+                    usedText: money(cost), detail: money(cost), monetary: .init(spent: cost),
                     resetsAt: nil, duration: duration
                 ))
                 if headlineID == nil { headlineID = "cost" }

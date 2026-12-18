@@ -232,6 +232,7 @@ actor KiroProvider: UsageProvider {
                 label: existing?.label ?? L10n.t("Credits"),
                 usedFraction: limits.planUsed / limits.planLimit,
                 used: Int(limits.planUsed.rounded()),
+                monetary: .init(spent: limits.planUsed, remaining: max(0, limits.planLimit - limits.planUsed), unitRate: .kiroCredit),
                 resetsAt: reset,
                 duration: existing?.duration ?? (reset == nil ? nil : 30 * 86400)
             )

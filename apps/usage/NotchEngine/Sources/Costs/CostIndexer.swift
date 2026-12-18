@@ -17,7 +17,7 @@ import CoreServices
 /// unconsumed until its newline arrives.
 final class CostIndexer {
     /// Which CLI wrote the transcripts under `root`.
-    enum Format { case claude, codex }
+    enum Format { case claude, codex, antigravity }
 
     private let store: CostStore
     private let root: URL
@@ -145,6 +145,17 @@ final class CostIndexer {
     }
 
     private func performScan() {
+        if format == .antigravity {
+            let conversations = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+            let cursors = store.fileCursors()
+            var changed = false
+            for conversation in conversations {
+                let url = conversation.appendingPathComponent(".system_generated/logs/transcript.jsonl")
+                if indexFile(url, cursor: cursors[url.path]) { changed = true }
+            }
+            if changed { onChange?() }
+            return
+        }
         let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
         guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
                                                      options: [.skipsHiddenFiles]) else { return }
@@ -219,7 +230,13 @@ final class CostIndexer {
                 guard buf[i] == 0x0A else { continue }
                 if i > start {
                     let slice = UnsafeBufferPointer(rebasing: buf[start..<i])
-                    switch format == .claude ? parse(slice, folder: folder) : parseCodex(slice, path: path) {
+                    let result: ParseResult
+                    switch format {
+                    case .claude: result = parse(slice, folder: folder)
+                    case .codex: result = parseCodex(slice, path: path)
+                    case .antigravity: result = parseAntigravity(slice, path: url)
+                    }
+                    switch result {
                     case .event(let e): events.append(e)
                     case .malformed:    malformed += 1
                     case .skip:         break
@@ -255,6 +272,24 @@ final class CostIndexer {
         return f
     }()
     private lazy var isoPlain = ISO8601DateFormatter()
+
+    private func parseAntigravity(_ line: UnsafeBufferPointer<UInt8>, path: URL) -> ParseResult {
+        guard let record = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any] else { return .malformed }
+        guard record["type"] as? String == "PLANNER_RESPONSE", record["status"] as? String == "DONE" else { return .skip }
+        guard let model = record["model"] as? String, !model.isEmpty,
+              let stamp = record["created_at"] as? String,
+              let date = isoWithMillis.date(from: stamp) ?? isoPlain.date(from: stamp),
+              let step = int(record["step_index"]),
+              let input = int(record["input_tokens"]), input >= 0,
+              let output = int(record["output_tokens"]), output >= 0 else { return .skip }
+        let cacheRead = int(record["cache_read_tokens"]) ?? 0
+        let cacheWrite = int(record["cache_write_tokens"]) ?? 0
+        guard cacheRead >= 0, cacheWrite >= 0 else { return .skip }
+        let session = path.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+        return .event(UsageEvent(ts: Int(date.timeIntervalSince1970), sessionId: session,
+            dedupeKey: "agy:\(session):\(step)", project: "Antigravity", cwd: root.path, branch: nil,
+            model: model, input: input, output: output, cacheRead: cacheRead, cacheWrite: cacheWrite, ccVersion: nil))
+    }
 
     private func parse(_ line: UnsafeBufferPointer<UInt8>, folder: String) -> ParseResult {
         // Cheap pre-filter: most lines are user turns or attachments and never
@@ -519,9 +554,18 @@ final class CostIndexer {
             let indexer = Unmanaged<CostIndexer>.fromOpaque(info).takeUnretainedValue()
             let pass: Pass
             if let reported = unsafeBitCast(paths, to: NSArray.self) as? [String] {
-                pass = CostIndexer.pass(forEventPaths: Array(reported.prefix(count)),
-                                        flags: Array(UnsafeBufferPointer(start: flags, count: count)),
-                                        root: indexer.resolvedRoot)
+                let paths = Array(reported.prefix(count))
+                let eventFlags = Array(UnsafeBufferPointer(start: flags, count: count))
+                let standard = CostIndexer.pass(forEventPaths: paths, flags: eventFlags, root: indexer.resolvedRoot)
+                if indexer.format == .antigravity, standard != .everything {
+                    let prefix = indexer.resolvedRoot + "/"
+                    let relevant = paths.filter {
+                        $0.hasPrefix(prefix) && $0.hasSuffix("/.system_generated/logs/transcript.jsonl")
+                    }
+                    pass = .files(Set(relevant))
+                } else {
+                    pass = standard
+                }
             } else {
                 pass = .everything
             }

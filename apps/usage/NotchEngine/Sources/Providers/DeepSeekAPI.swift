@@ -93,6 +93,7 @@ enum DeepSeekBalance {
             used: 0,
             usedText: text,
             detail: L10n.t("\(toppedUp) topped up · \(granted) granted · balance only with an API key"),
+            monetary: .init(currency: info.currency, remaining: total),
             prefersUsedText: true
         )
     }

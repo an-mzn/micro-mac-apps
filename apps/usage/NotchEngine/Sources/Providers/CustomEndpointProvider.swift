@@ -669,7 +669,7 @@ actor CustomEndpointProvider: UsageProvider {
                 window = LimitWindow(
                     id: "preset-spend",
                     label: L10n.t(period == .month ? "Spend This Month" : "Total Spend"),
-                    usedText: text, detail: text, prefersUsedText: true
+                    usedText: text, detail: text, monetary: .init(spent: amount), prefersUsedText: true
                 )
             case .quota(let used, let granted):
                 let text = "\(used)"
