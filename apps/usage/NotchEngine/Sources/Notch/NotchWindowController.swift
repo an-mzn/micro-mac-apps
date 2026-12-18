@@ -1641,7 +1641,9 @@ final class NotchWindowController {
         if !wasExpanded && model.isExpanded { geometry = cursorGeometry }
 
         var target: Int?
-        if model.isExpanded, let cell = geometry.cellIndex(at: local) {
+        // Let the wake event start the body opening. Further events (including
+        // the stationary cursor poll) can target every ring up to the bezel.
+        if model.isExpanded, (wasExpanded || !concealed), let cell = geometry.cellIndex(at: local) {
             target = cell
         } else if model.isExpanded, let current = model.hoveredIndex,
                   visibility != .edgeHover || model.showsDetailedHover(at: current),
@@ -1744,7 +1746,7 @@ final class NotchWindowController {
             // Back before it folded: the arcs come out again.
             if model.handlesTuckedAway { model.handlesTuckedAway = false }
             guard !model.isExpanded else { return }
-            withAnimation(NotchMotion.unfold) { model.isExpanded = true }
+            withAnimation(model.concealsWhenFolded ? NotchMotion.edgeOpen : NotchMotion.unfold) { model.isExpanded = true }
             onLook?()
             return
         }

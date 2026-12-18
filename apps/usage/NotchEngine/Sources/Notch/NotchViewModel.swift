@@ -83,7 +83,6 @@ final class NotchViewModel: ObservableObject {
         didSet {
             guard oldValue != hoveredIndex else { return }
             if let index = hoveredIndex {
-                hoverTransitionOriginIndex = oldValue ?? index
                 lastHoveredIndex = index
             }
             if compactDetailProviderID != nil, hoveredSnapshot?.id != compactDetailProviderID {
@@ -91,7 +90,6 @@ final class NotchViewModel: ObservableObject {
             }
         }
     }
-    private(set) var hoverTransitionOriginIndex: Int?
     private(set) var lastHoveredIndex = 0
     @Published private(set) var compactDetailProviderID: String?
 
@@ -1594,7 +1592,12 @@ final class NotchViewModel: ObservableObject {
     /// 34pt *below* the menu bar — across the title bar of a window tiled
     /// against the centre of the screen, whose close, minimise and zoom
     /// buttons then opened the notch on approach and disappeared under it.
-    var wakeLength: CGFloat { max(restingLength * sizeScale, wakeBand) }
+    var wakeLength: CGFloat {
+        if concealsWhenFolded && cutout == nil {
+            return shapeLength * sizeScale
+        }
+        return max(restingLength * sizeScale, wakeBand)
+    }
     var wakeDepth: CGFloat {
         restingDepth * sizeScale + edgeGap + (mergesWithCutout ? 0 : wakeBand)
     }

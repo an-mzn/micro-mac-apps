@@ -393,6 +393,7 @@ struct ProviderCell: View {
     var now: Date = Date()
 
     @AppStorage(Preferences.showUsagePaceKey) private var showUsagePace = false
+    @Environment(\.edgeRingReadingOpacity) private var edgeRingReadingOpacity
 
     private var effectiveShowsUsagePace: Bool { showsUsagePace ?? showUsagePace }
 
@@ -443,7 +444,7 @@ struct ProviderCell: View {
                 paceMarkerFraction: headlinePaceMarker,
                 weeklyPaceMarkerFraction: weeklyPaceMarker
             )
-            if showsReading { reading }
+            if showsReading { reading.opacity(edgeRingReadingOpacity) }
         }
         .frame(height: NotchLayout.cellExtent)
         .accessibilityElement(children: .ignore)

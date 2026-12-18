@@ -243,6 +243,35 @@ final class FoldedNotchTests: XCTestCase {
         return model
     }
 
+    func testEdgeRingRevealStartsInTheMiddleAndTravelsOutward() {
+        let lags = (0..<5).map { NotchMotion.edgeRingLag(index: $0, count: 5) }
+        XCTAssertEqual(lags[0], lags[4])
+        XCTAssertEqual(lags[1], lags[3])
+        XCTAssertLessThan(lags[2], lags[1])
+        XCTAssertLessThan(lags[1], lags[0])
+        for step in 0...100 {
+            let progress = CGFloat(step) / 100
+            for lag in lags {
+                XCTAssertLessThanOrEqual(NotchMotion.edgeRingScale(progress: progress, lag: lag), progress)
+            }
+        }
+        XCTAssertEqual(NotchMotion.edgeRingScale(progress: 1, lag: lags[0]), 1)
+    }
+
+    func testRingSpacingDoesNotChangeDuringEdgeOpening() {
+        let m = model(cells: 3)
+        m.concealsWhenFolded = true
+        for edge in NotchEdge.allCases {
+            m.edge = edge
+            m.isExpanded = false
+            let folded = (0..<3).map { m.ringCenter(index: $0) }
+            m.isExpanded = true
+            let open = (0..<3).map { m.ringCenter(index: $0) }
+            XCTAssertEqual(folded, open)
+            XCTAssertGreaterThan(open[1] - open[0], NotchLayout.ringDiameter)
+        }
+    }
+
     func testFoldedIsFarSmallerThanOpen() {
         let m = model(cells: 3)
         m.isExpanded = false
@@ -454,6 +483,29 @@ final class PointerStateTests: XCTestCase {
 /// resting arc follows that curve rather than merely sitting near it.
 @MainActor
 final class SettingsOrbTests: XCTestCase {
+    func testOriginalLiquidSettingsHandleTimingIsIndependentOfRingReveal() {
+        for concealed in [false, true] {
+            XCTAssertEqual(
+                NotchRootView.settingsArcMotion(arcsOut: true, concealsWhenFolded: concealed, quick: false, straight: false),
+                .timingCurve(0.35, 0, 0.25, 1, duration: 0.95).delay(0.34)
+            )
+            XCTAssertEqual(
+                NotchRootView.settingsArcMotion(arcsOut: true, concealsWhenFolded: concealed, quick: false, straight: true),
+                .easeOut(duration: 0.35)
+            )
+        }
+        XCTAssertEqual(NotchRootView.settingsOrbMotion(isExpanded: true), .linear(duration: 0.01).delay(0.34))
+        XCTAssertEqual(NotchRootView.settingsOrbMotion(isExpanded: false), .linear(duration: 0.04).delay(0.26 * 0.9))
+        XCTAssertEqual(
+            NotchRootView.settingsArcMotion(arcsOut: false, concealsWhenFolded: true, quick: false, straight: false),
+            .easeInOut(duration: 0.14)
+        )
+        XCTAssertEqual(
+            NotchRootView.settingsArcMotion(arcsOut: false, concealsWhenFolded: false, quick: true, straight: false),
+            .easeInOut(duration: 0.26)
+        )
+    }
+
     private func centre(_ count: Int) -> CGFloat {
         NotchLayout.orbCenterAlong(cellCount: count)
     }

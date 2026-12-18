@@ -337,10 +337,9 @@ final class CursorGeometryTests: XCTestCase {
         shape.hoverDepth = 170
         let stationary = shape.path(in: bounds)
         let stationarySpan = (75...225).filter { stationary.contains(CGPoint(x: -60, y: CGFloat($0))) }.count
-        shape.hoverTravelOrigin = 100
-        shape.hoverTravelTarget = 200
+        shape.hoverCentre = 180
         let travelling = shape.path(in: bounds)
-        let travellingSpan = (75...225).filter { travelling.contains(CGPoint(x: -60, y: CGFloat($0))) }.count
+        let travellingSpan = (105...255).filter { travelling.contains(CGPoint(x: -60, y: CGFloat($0))) }.count
         XCTAssertEqual(travellingSpan, stationarySpan, "travel should keep the lobe thickness steady")
     }
 
@@ -358,8 +357,6 @@ final class CursorGeometryTests: XCTestCase {
                 var end = start
                 end.hoverCentre = centres[destination]
                 end.hoverDepth = widths[destination]
-                end.hoverTravelOrigin = centres[source]
-                end.hoverTravelTarget = centres[destination]
                 let initial = start.animatableData
                 let delta = end.animatableData - initial
                 let growing = widths[destination] > widths[source]
@@ -378,6 +375,198 @@ final class CursorGeometryTests: XCTestCase {
                 XCTAssertEqual(lastWidth, widths[destination], accuracy: 0.8)
             }
         }
+    }
+
+    func testCompactLobeKeepsCornerProfileDuringTravel() {
+        let bounds = CGRect(x: 0, y: 0, width: 60, height: 330)
+        let centres: [CGFloat] = [93, 165, 237]
+        let widths: [CGFloat] = [164, 211, 258]
+        let heights: [CGFloat] = [126, 98, 126]
+        let distances: [CGFloat] = [2, 10, 20]
+        func cornerProfile(_ shape: SideNotchShape) -> [CGFloat] {
+            let path = shape.path(in: bounds)
+            let left = path.boundingRect.minX
+            let top = shape.hoverCentre - shape.hoverSpan / 2
+            let bottom = shape.hoverCentre + shape.hoverSpan / 2
+            return distances.flatMap { distance -> [CGFloat] in
+                let ys = (0...660).map { CGFloat($0) / 2 }.filter {
+                    path.contains(CGPoint(x: left + distance, y: $0))
+                }
+                guard let first = ys.first, let last = ys.last else {
+                    XCTFail("Missing rounded corner"); return [0, 0]
+                }
+                return [first - top, bottom - last]
+            }
+        }
+        var reference = SideNotchShape(edge: .right)
+        reference.hoverCentre = 165
+        reference.hoverSpan = 126
+        reference.hoverFullSpan = 126
+        // Exercise the same direct vertical outline the actual notch uses.
+        reference.hoverCornerSpan = CompactAIHoverCard.contourCornerSpan
+        reference.bezelJoinRadius = CompactAIHoverCard.bezelJoinRadius
+        reference.hoverDepth = 211
+        XCTAssertEqual(CompactAIHoverCard.contourCornerSpan, 98)
+        XCTAssertEqual(CompactAIHoverCard.bezelJoinRadius, NotchLayout.curlRadius, accuracy: 0.001)
+        let expected = cornerProfile(reference)
+        for start in centres.indices {
+            for end in centres.indices where start != end {
+                for step in 0...20 {
+                    let progress = CGFloat(step) / 20
+                    var shape = reference
+                    shape.hoverSpan = heights[start] + (heights[end] - heights[start]) * progress
+                    shape.hoverFullSpan = shape.hoverSpan
+                    shape.hoverCentre = centres[start] + (centres[end] - centres[start]) * progress
+                    shape.hoverDepth = widths[start] + (widths[end] - widths[start]) * progress
+                    let actual = cornerProfile(shape)
+                    for (value, target) in zip(actual, expected) {
+                        XCTAssertEqual(value, target, accuracy: 1,
+                                       "Corner changed as the lobe travelled from \(start) to \(end) at step \(step)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testVerticalLobeNoseRetainsEqualAxisCornerProfile() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 80, height: 330)
+        // The nose has equal 23.5-point horizontal and vertical turns.
+        // Verify the same profile at every position.
+        let offsets: [(CGFloat, CGFloat)] = [(1, 12.25), (5, 5), (10, 1.75), (15, 0.5), (24, 0.125)]
+        for centre in [CGFloat(102), 165, 228] {
+            var shape = SideNotchShape(edge: .right)
+            shape.bezelJoinRadius = CompactAIHoverCard.bezelJoinRadius
+            shape.hoverCornerSpan = CompactAIHoverCard.contourCornerSpan
+            shape.hoverCentre = centre
+            shape.hoverFullSpan = 126
+            shape.hoverSpan = 126
+            shape.hoverDepth = 200
+            let path = shape.path(in: bounds)
+            let left = path.boundingRect.minX
+            for (distance, expected) in offsets {
+                let ys = (0...1320).map { CGFloat($0) / 4 }.filter {
+                    path.contains(CGPoint(x: left + distance, y: $0))
+                }
+                let first = try XCTUnwrap(ys.first)
+                let last = try XCTUnwrap(ys.last)
+                let inset = ((first - (centre - 63)) + ((centre + 63) - last)) / 2
+                XCTAssertEqual(inset, expected, accuracy: 1,
+                               "Compact corner profile at centre \(centre), distance \(distance)")
+            }
+        }
+    }
+
+    func testCompactLobeEndTransitionsRetainOriginalRailCurveReach() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 80, height: 330)
+        let gap: CGFloat = 8
+        let span: CGFloat = 98
+        var shape = SideNotchShape(edge: .right)
+        shape.bezelJoinRadius = CompactAIHoverCard.bezelJoinRadius
+        shape.hoverCornerSpan = CompactAIHoverCard.contourCornerSpan
+        shape.hoverFullSpan = span
+        shape.hoverSpan = span
+        shape.hoverDepth = 170
+        let lead = shape.curlRadius
+        let trail = bounds.height - shape.curlRadius
+        let corner = min(shape.cornerRadius, bounds.width / 2)
+        let shoulder = NotchLayout.ringDiameter * 0.75
+
+        func boundary(_ path: Path, y: CGFloat) throws -> CGFloat {
+            try XCTUnwrap((-1700...600).map { CGFloat($0) / 10 }.first {
+                path.contains(CGPoint(x: $0, y: y))
+            })
+        }
+        // Close to either end, the old implementation squeezed both axes
+        // of the rail corner to only a few points and produced a square step.
+        shape.hoverCentre = lead + gap + span / 2
+        let upper = shape.path(in: bounds)
+        XCTAssertGreaterThan(try boundary(upper, y: lead + gap * 0.02), corner * 0.45)
+        XCTAssertLessThan(try boundary(upper, y: lead + gap * 0.98), -shoulder * 0.45)
+
+        shape.hoverCentre = trail - gap - span / 2
+        let lower = shape.path(in: bounds)
+        XCTAssertGreaterThan(try boundary(lower, y: trail - gap * 0.02), corner * 0.45)
+        XCTAssertLessThan(try boundary(lower, y: trail - gap * 0.98), -shoulder * 0.45)
+    }
+
+    func testCompactRailEndBridgeDoesNotFormAVerticalStep() throws {
+        let bounds = CGRect(x: 0, y: 0, width: 80, height: 330)
+        var shape = SideNotchShape(edge: .right)
+        shape.bezelJoinRadius = CompactAIHoverCard.bezelJoinRadius
+        shape.hoverCornerSpan = CompactAIHoverCard.contourCornerSpan
+        shape.hoverFullSpan = 98
+        shape.hoverSpan = 98
+        shape.hoverDepth = 170
+        let rail = shape.railMetrics(depth: bounds.width, length: bounds.height)
+        for gap: CGFloat in [2, 4, 8, 12] {
+            shape.hoverCentre = rail.leading + gap + 49
+            let upper = shape.path(in: bounds)
+            func top(_ x: CGFloat) throws -> CGFloat {
+                try XCTUnwrap((0...Int(bounds.height * 20)).map { CGFloat($0) / 20 }.first {
+                    upper.contains(CGPoint(x: x, y: $0))
+                })
+            }
+            XCTAssertLessThan(abs(try top(-1) - top(1)), 1.2, "Upper end step with gap \(gap)")
+
+            shape.hoverCentre = bounds.height - rail.trailing - gap - 49
+            let lower = shape.path(in: bounds)
+            func bottom(_ x: CGFloat) throws -> CGFloat {
+                try XCTUnwrap((0...Int(bounds.height * 20)).reversed().map { CGFloat($0) / 20 }.first {
+                    lower.contains(CGPoint(x: x, y: $0))
+                })
+            }
+            XCTAssertLessThan(abs(try bottom(-1) - bottom(1)), 1.2, "Lower end step with gap \(gap)")
+        }
+    }
+
+    func testOriginalRailBezelEndsStayFixedThroughHoverTravelAndRetraction() {
+        let bounds = CGRect(x: 0, y: 0, width: 68, height: 330)
+        var base = SideNotchShape(edge: .right)
+        base.bezelHidden = 2
+        base.bezelJoinRadius = CompactAIHoverCard.bezelJoinRadius
+        base.hoverCornerSpan = CompactAIHoverCard.contourCornerSpan
+        let rail = base.railMetrics(depth: bounds.width, length: bounds.height)
+        let original = base.path(in: bounds)
+        // The bezel-side turn must be exactly the original curve for every
+        // position, including intermediate spans during a partial retraction.
+        let points = stride(from: rail.corner + 2, to: bounds.width, by: 3).flatMap { x in
+            (stride(from: 0.5, to: rail.leading + 2, by: 2).map { CGPoint(x: x, y: $0) }
+             + stride(from: bounds.height - rail.trailing - 2, to: bounds.height, by: 2).map { CGPoint(x: x, y: $0) })
+        }
+        for span: CGFloat in [126, 98, 40, 10, 1] {
+            for centre in stride(from: rail.leading + 63, through: bounds.height - rail.trailing - 63, by: 12) {
+                var shape = base
+                shape.hoverCentre = centre
+                shape.hoverFullSpan = 126
+                shape.hoverSpan = span
+                shape.hoverDepth = span * 1.5
+                let path = shape.path(in: bounds)
+                XCTAssertTrue(points.allSatisfy { original.contains($0) == path.contains($0) },
+                              "Bezel end changed at centre \(centre), span \(span)")
+            }
+        }
+    }
+
+    func testInterruptedCompactLobeRetainsItsContourOnTheFirstFrame() {
+        let bounds = CGRect(x: 0, y: 0, width: 60, height: 330)
+        var contracting = SideNotchShape(edge: .right)
+        contracting.bezelJoinRadius = CompactAIHoverCard.bezelJoinRadius
+        contracting.hoverCornerSpan = CompactAIHoverCard.contourCornerSpan
+        contracting.hoverCentre = 150
+        contracting.hoverFullSpan = 126
+        contracting.hoverSpan = 60
+        contracting.hoverDepth = 90
+
+        // A new ring has a different position, width and height. SwiftUI
+        // supplies the interrupted presentation values as its first frame.
+        var reopened = contracting
+        reopened.hoverCentre = 237
+        reopened.hoverFullSpan = 98
+        reopened.hoverSpan = 98
+        reopened.hoverDepth = 220
+        reopened.animatableData = contracting.animatableData
+
+        XCTAssertEqual(reopened.path(in: bounds), contracting.path(in: bounds))
     }
 
     func testCompactHoverCardAttachesToTheActiveRingOnEveryEdge() throws {
@@ -400,11 +589,14 @@ final class CursorGeometryTests: XCTestCase {
     func testEndLobesAlignWithTheOuterBodyEdges() throws {
         let m = model()
         m.compactAIHover = true
+        m.surfaceStyle = .solid
         let g = geometry(m)
         let top = try XCTUnwrap(g.compactHoverRect(index: 0))
         let bottom = try XCTUnwrap(g.compactHoverRect(index: m.snapshots.count - 1))
-        XCTAssertEqual(top.minY, m.cellWing.lead + m.leadAllowance * m.sizeScale, accuracy: 0.01)
-        XCTAssertEqual(bottom.maxY, m.cellWing.lead + m.cellWing.length - m.endAllowance * m.sizeScale, accuracy: 0.01)
+        let rail = m.notchShape(for: m.cellWing).railMetrics(
+            depth: m.cellWing.depth, length: m.cellWing.length / m.sizeScale)
+        XCTAssertEqual(top.minY, m.cellWing.lead + rail.leading * m.sizeScale, accuracy: 0.01)
+        XCTAssertEqual(bottom.maxY, m.cellWing.lead + m.cellWing.length - rail.trailing * m.sizeScale, accuracy: 0.01)
     }
 
     func testClickTogglesDetailedCardAndAllowsItsInteraction() throws {
@@ -713,6 +905,235 @@ final class CursorGeometryTests: XCTestCase {
         XCTAssertNil(controller.model.hoveredIndex)
     }
 
+    /// Drives the actual controller and captures its hosted SwiftUI view
+    /// without touching the system pointer or bringing a window forward.
+    func testRecordSimulatedHoverRetractions() throws {
+        let controller = NotchWindowController()
+        defer { controller.stop() }
+        let m = controller.model
+        m.edge = .right
+        m.compactAIHover = true
+        m.surfaceStyle = .solid
+        m.snapshots = [123, 12_345, 0].enumerated().map { index, amount in
+            ProviderSnapshot(id: "fixture-\(index)", displayName: "Account \(index + 1)", glyph: .openai,
+                fidelity: .official, status: .ok, windows: [
+                    LimitWindow(id: "weekly", label: "Weekly", usedFraction: 0.4,
+                        money: .init(currency: "USD", spent: Double(amount), remaining: Double(amount * 2)),
+                        resetsAt: m.now.addingTimeInterval(86_400))
+                ])
+        }
+        controller.screenshotIsActive = { false }
+        controller.mouseButtonHeld = { false }
+        controller.foldsForFullScreen = false
+        var pointer = CGPoint(x: -100_000, y: -100_000)
+        controller.mouseLocation = { pointer }
+        controller.apply(.edgeHover)
+        controller.show()
+        let window = try XCTUnwrap(controller.panelContentViewForTesting)
+        let frame = try XCTUnwrap(controller.panelFrameForTesting)
+        let directory = ProcessInfo.processInfo.environment["CODENOTCH_HOVER_RECORDING_DIRECTORY"]
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
+        let recordingPhases = ProcessInfo.processInfo.environment["CODENOTCH_HOVER_RECORDING_PHASES"]
+            .map { Set($0.split(separator: ",")) }
+
+
+        func move(to local: CGPoint) {
+            pointer = CGPoint(x: frame.minX + local.x, y: frame.maxY - local.y)
+            controller.cursorMoved()
+        }
+        func ring(_ index: Int) -> CGPoint {
+            let g = geometry(m, size: frame.size)
+            return g.placement.point(along: m.ringAlong(index: index, in: m.cellWing),
+                                     across: m.notchDrawnDepth / 2)
+        }
+        let outside = CGPoint(x: -1000, y: -1000)
+        var records: [(String, NSBitmapImageRep)] = []
+        var exitDepths: [String: [Int]] = [:]
+        var returnSamples: [String: [(depth: Int, centre: Int?)]] = [:]
+
+        // The capture is an 8-bit RGBA bitmap. Read its bytes directly rather
+        // than allocating an NSColor for every sampled pixel.
+        func silhouette(_ bitmap: NSBitmapImageRep) throws -> (depth: Int, centre: Int?) {
+            XCTAssertEqual(bitmap.bitsPerSample, 8)
+            XCTAssertEqual(bitmap.samplesPerPixel, 4)
+            XCTAssertFalse(bitmap.isPlanar)
+            let bytes = try XCTUnwrap(bitmap.bitmapData)
+            let alphaFirst = bitmap.bitmapFormat.contains(.alphaFirst)
+            let alphaIndex = alphaFirst ? 0 : 3
+            let rgbIndex = alphaFirst ? 1 : 0
+            let premultiplied = !bitmap.bitmapFormat.contains(.alphaNonpremultiplied)
+            let rowBytes = bitmap.bytesPerRow
+            let pixelBytes = bitmap.bitsPerPixel / 8
+            for x in stride(from: 0, to: bitmap.pixelsWide, by: 4) {
+                for y in stride(from: 0, to: bitmap.pixelsHigh, by: 4) {
+                    let pixel = bytes + y * rowBytes + x * pixelBytes
+                    let alpha = Int(pixel[alphaIndex])
+                    guard alpha > 64 else { continue }
+                    let limit = (premultiplied ? alpha : 255) * 2 / 5
+                    if max(Int(pixel[rgbIndex]), Int(pixel[rgbIndex + 1]), Int(pixel[rgbIndex + 2])) < limit {
+                        // Measure the lobe at its nose, a few pixels inside
+                        // the contour, so the gear and ring stack do not
+                        // influence the along-axis reading.
+                        let noseX = min(bitmap.pixelsWide - 1, x + 8)
+                        var first: Int?
+                        var last: Int?
+                        for row in stride(from: 0, to: bitmap.pixelsHigh, by: 4) {
+                            let nose = bytes + row * rowBytes + noseX * pixelBytes
+                            let opacity = Int(nose[alphaIndex])
+                            let threshold = (premultiplied ? opacity : 255) * 2 / 5
+                            if opacity > 64,
+                               max(Int(nose[rgbIndex]), Int(nose[rgbIndex + 1]), Int(nose[rgbIndex + 2])) < threshold {
+                                if first == nil { first = row }
+                                last = row
+                            }
+                        }
+                        let centre = first.flatMap { start in last.map { (start + $0) / 2 } }
+                        return (bitmap.pixelsWide - x, centre)
+                    }
+                }
+            }
+            return (0, nil)
+        }
+
+        func capture(_ phase: String, frames: Int) throws {
+            for index in 0..<frames {
+                RunLoop.main.run(until: Date().addingTimeInterval(1.0 / 60.0))
+                window.layoutSubtreeIfNeeded()
+                let bitmap = try XCTUnwrap(window.bitmapImageRepForCachingDisplay(in: window.bounds))
+                window.cacheDisplay(in: window.bounds, to: bitmap)
+                if phase == "05-rapid-exit" || phase == "07-steady-exit" {
+                    exitDepths[phase, default: []].append(try silhouette(bitmap).depth)
+                }
+                if ["12-interrupted-lobe-fold", "13-return-bottom", "17-return-top"].contains(phase) {
+                    returnSamples[phase, default: []].append(try silhouette(bitmap))
+                }
+                if directory != nil,
+                   recordingPhases.map({ $0.contains(phase.prefix(2)) }) ?? true {
+                    records.append((String(format: "%@-%03d", phase, index), bitmap))
+                }
+            }
+        }
+        let folded = geometry(m, size: frame.size)
+        let wake = folded.placement.point(along: folded.pillRect.midY, across: 1)
+        move(to: wake)
+        XCTAssertTrue(m.isExpanded)
+        move(to: ring(0))
+        XCTAssertEqual(m.hoveredIndex, 0)
+        try capture("01-open-top", frames: 36)
+        move(to: ring(1))
+        XCTAssertEqual(m.hoveredIndex, 1)
+        try capture("02-travel-middle", frames: 5)
+        move(to: ring(2))
+        XCTAssertEqual(m.hoveredIndex, 2)
+        try capture("03-travel-bottom", frames: 5)
+        move(to: ring(0))
+        XCTAssertEqual(m.hoveredIndex, 0)
+        try capture("04-travel-top", frames: 5)
+        move(to: outside)
+        XCTAssertNil(m.hoveredIndex)
+        XCTAssertTrue(m.isExpanded)
+        try capture("05-rapid-exit", frames: 48)
+        XCTAssertTrue(m.isConcealed)
+
+        move(to: wake)
+        move(to: ring(2))
+        XCTAssertEqual(m.hoveredIndex, 2)
+        try capture("06-open-bottom", frames: 36)
+        move(to: outside)
+        try capture("07-steady-exit", frames: 48)
+        XCTAssertTrue(m.isConcealed)
+        // Interrupt a fast sweep while the lobe is still retracting, then
+        // repeat with a return during the body fold itself.
+        move(to: wake)
+        move(to: ring(1))
+        try capture("08-reentry-start-middle", frames: 36)
+        move(to: ring(2))
+        try capture("09-quick-bottom", frames: 3)
+        move(to: ring(0))
+        try capture("10-quick-top", frames: 3)
+        move(to: ring(1))
+        try capture("11-quick-middle", frames: 3)
+        move(to: outside)
+        try capture("12-interrupted-lobe-fold", frames: 4)
+        XCTAssertTrue(m.isExpanded)
+        move(to: ring(2))
+        XCTAssertEqual(m.hoveredIndex, 2)
+        try capture("13-return-bottom", frames: 20)
+        move(to: ring(0))
+        try capture("14-quick-top", frames: 3)
+        move(to: ring(1))
+        try capture("15-quick-middle", frames: 3)
+        move(to: outside)
+        try capture("16-interrupted-body-fold", frames: 15)
+        // Reenter the wake strip before the spring has finished folding.
+        move(to: wake)
+        if m.isExpanded {
+            move(to: ring(0))
+            XCTAssertEqual(m.hoveredIndex, 0)
+        }
+        try capture("17-return-top", frames: 36)
+        XCTAssertTrue(m.isExpanded)
+        move(to: outside)
+        try capture("18-final-exit", frames: 48)
+        XCTAssertTrue(m.isConcealed)
+
+        // A full end-to-end sweep in both directions, including the frames
+        // immediately before the lobe merges into the rail's end.
+        move(to: wake)
+        move(to: ring(0))
+        try capture("19-top-settled", frames: 30)
+        move(to: ring(2))
+        try capture("20-top-to-bottom", frames: 25)
+        XCTAssertEqual(m.hoveredIndex, 2)
+        move(to: ring(0))
+        try capture("21-bottom-to-top", frames: 25)
+        XCTAssertEqual(m.hoveredIndex, 0)
+        move(to: outside)
+        try capture("22-settled-exit", frames: 48)
+        XCTAssertTrue(m.isConcealed)
+
+        // The final samples must be empty and the depth must only decrease.
+        for phase in ["05-rapid-exit", "07-steady-exit"] {
+            let depths = try XCTUnwrap(exitDepths[phase])
+            XCTAssertGreaterThan(depths.first ?? 0, 0, phase)
+            XCTAssertGreaterThan(Set(depths.filter { $0 > 0 }).count, 4, phase)
+            XCTAssertEqual(depths.last, 0, phase)
+            for (previous, next) in zip(depths, depths.dropFirst()) {
+                XCTAssertLessThanOrEqual(next, previous + 4, "\(phase): retraction must not grow again")
+            }
+        }
+
+        let before = try XCTUnwrap(returnSamples["12-interrupted-lobe-fold"]?.last?.centre)
+        let returned = try XCTUnwrap(returnSamples["13-return-bottom"])
+        let after = try XCTUnwrap(returned.first?.centre)
+        let pixelScale = CGFloat(try XCTUnwrap(window.bitmapImageRepForCachingDisplay(in: window.bounds)).pixelsHigh) / window.bounds.height
+        XCTAssertLessThan(abs(CGFloat(after - before)), m.cellPitch * m.sizeScale * pixelScale / 2,
+                          "Reentry must resume from the contracting lobe rather than jump rings")
+        for phase in ["13-return-bottom", "17-return-top"] {
+            let samples = try XCTUnwrap(returnSamples[phase])
+            let widths = samples.map(\.depth)
+            let low = try XCTUnwrap(widths.indices.min { widths[$0] < widths[$1] })
+            for (previous, next) in zip(widths[low...], widths[low...].dropFirst()) {
+                XCTAssertGreaterThanOrEqual(next, previous - 4, "\(phase): opening must not oscillate")
+            }
+            let final = try XCTUnwrap(widths.last)
+            XCTAssertLessThanOrEqual(widths.max() ?? 0, final + 4, "\(phase): opening must not overshoot")
+        }
+        let centres = returned.compactMap(\.centre)
+        let destination = try XCTUnwrap(centres.last)
+        let first = try XCTUnwrap(centres.first)
+        XCTAssertTrue(centres.allSatisfy { $0 >= min(first, destination) - 4 && $0 <= max(first, destination) + 4 },
+                      "Reentry must not overshoot the destination ring")
+
+        if let directory {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            for (name, bitmap) in records {
+                try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                    .write(to: directory.appendingPathComponent(name + ".png"))
+            }
+        }
+    }
+
     func testFullScreenFoldLetsCompactLobeRetractFirst() throws {
         let (controller, _) = try foldedController()
         defer { controller.stop() }
@@ -732,6 +1153,20 @@ final class CursorGeometryTests: XCTestCase {
         controller.foldForFullScreen()
         XCTAssertTrue(controller.model.isExpanded)
         XCTAssertTrue(controller.foldScheduledForTesting)
+    }
+
+    func testExpandedEdgeHoverTargetsRingAtTheBezel() throws {
+        let (controller, _) = try foldedController()
+        defer { controller.stop() }
+        controller.apply(.edgeHover)
+        controller.model.isExpanded = true
+        let frame = try XCTUnwrap(controller.panelFrameForTesting)
+        let g = geometry(controller.model, size: frame.size)
+        let along = controller.model.ringAlong(index: 0, in: controller.model.cellWing)
+        let bezel = g.placement.point(along: along, across: 0)
+        XCTAssertEqual(g.cellIndex(at: bezel), 0)
+        controller.cursorMoved(at: bezel)
+        XCTAssertEqual(controller.model.hoveredIndex, 0)
     }
 
     func testUsageCardHoverSchedulesFoldInRevealAtEdgeMode() throws {

@@ -27,13 +27,19 @@ final class CursorGeometry {
     }
 
     func cellIndex(at point: CGPoint) -> Int? {
-        guard notchRect.contains(point) else { return nil }
+        // CGRect excludes its trailing boundary. A pointer pressed against
+        // the bezel still belongs to the corresponding provider band.
+        let depth = placement.across(of: point)
+        let hitPoint = model.concealsWhenFolded && (0...1).contains(depth)
+            ? placement.point(along: placement.along(of: point), across: 1)
+            : point
+        guard notchRect.contains(hitPoint) else { return nil }
         if !model.compactAIHover, let drawn = model.snapshots.firstIndex(where: {
-            model.renderedCellFrames[$0.id]?.contains(point) == true
+            model.renderedCellFrames[$0.id]?.contains(hitPoint) == true
         }) {
             return drawn
         }
-        return cellIndex(along: placement.along(of: point))
+        return cellIndex(along: placement.along(of: hitPoint))
     }
 
     func cellIndex(along: CGFloat) -> Int? {
@@ -173,13 +179,21 @@ final class CursorGeometry {
         let along = model.edge.isVertical ? size.height : size.width
         let depth = model.edge.isVertical ? size.width : size.height
         let centre: CGFloat
-        if model.edge.isVertical, model.snapshots.count > 1, !model.mergesWithCutout, index == 0 {
-            // The first lobe's top continues the top of the notch body.
-            centre = cellWing.lead + model.leadAllowance * model.sizeScale + along / 2
-        } else if model.edge.isVertical, model.snapshots.count > 1, !model.mergesWithCutout,
-                  index == model.snapshots.count - 1 {
-            // The last lobe's bottom continues the bottom of the notch body.
-            centre = cellWing.lead + cellWing.length - model.endAllowance * model.sizeScale - along / 2
+        if model.edge.isVertical, model.snapshots.count > 1, !model.mergesWithCutout,
+           index == 0 || index == model.snapshots.count - 1 {
+            // Align the lobe to the actual rounded body edge. The nominal
+            // flare can be larger than the radius a narrow rail can fit.
+            let scale = max(model.sizeScale, 0.0001)
+            let rail = model.notchShape(for: cellWing).railMetrics(
+                depth: cellWing.depth, length: cellWing.length / scale)
+            let native = !model.drawnSurfaceStyle.isGlass || model.reduceTransparency
+            if index == 0 {
+                let inset = native ? rail.leading : model.leadAllowance
+                centre = cellWing.lead + inset * scale + along / 2
+            } else {
+                let inset = native ? rail.trailing : model.endAllowance
+                centre = cellWing.lead + cellWing.length - inset * scale - along / 2
+            }
         } else {
             let readingOffset = model.edge.isVertical && !model.showsCellReading
                 ? (NotchLayout.cellExtent - NotchLayout.ringDiameter) * model.sizeScale / 2 : 0

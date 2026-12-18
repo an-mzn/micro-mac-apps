@@ -151,6 +151,7 @@ struct SideNotchShape: Shape {
     }
     var emergesFrom: Emergence?
     var curlRadius: CGFloat = NotchLayout.curlRadius
+    var bezelJoinRadius: CGFloat?
     var cornerRadius: CGFloat = NotchLayout.cornerRadius
     /// The inverse curve where the shape meets the bezel, when the caller wants
     /// one of its own. Nil takes the fixed `bezelFillet` a joined shape used to
@@ -210,8 +211,6 @@ struct SideNotchShape: Shape {
     var hoverCentre: CGFloat = 0
     var hoverSpan: CGFloat = 0
     var hoverDepth: CGFloat = 0
-    var hoverTravelOrigin: CGFloat?
-    var hoverTravelTarget: CGFloat?
     var hoverFullSpan: CGFloat = 0
     var hoverCornerSpan: CGFloat?
 
@@ -220,7 +219,7 @@ struct SideNotchShape: Shape {
                        AnimatablePair<AnimatablePair<CGFloat, CGFloat>,
                                       AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>>>>,
         DipData>
-    typealias HoverData = AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>>
+    typealias HoverData = AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>>
     var animatableData: AnimatablePair<BodyData, HoverData> {
         get {
             let d = dip ?? Dip(from: 0, to: 0, depth: 0, reach: 0,
@@ -233,11 +232,13 @@ struct SideNotchShape: Shape {
                 AnimatablePair(AnimatablePair(d.from, d.to),
                                AnimatablePair(AnimatablePair(d.depth, d.reach),
                                               AnimatablePair(d.corner, d.amount))))
-            return AnimatablePair(body, AnimatablePair(hoverCentre, AnimatablePair(hoverSpan, hoverDepth)))
+            return AnimatablePair(body, AnimatablePair(AnimatablePair(hoverCentre, hoverFullSpan),
+                                                       AnimatablePair(hoverSpan, hoverDepth)))
         }
         set {
             let shape = newValue.first.first
-            hoverCentre = newValue.second.first
+            hoverCentre = newValue.second.first.first
+            hoverFullSpan = newValue.second.first.second
             hoverSpan = newValue.second.second.first
             hoverDepth = newValue.second.second.second
             cornerRadius = shape.first.first
@@ -389,14 +390,14 @@ struct SideNotchShape: Shape {
     /// join either straight can be given. Where the two depths are equal it
     /// flattens to the straight line it should be, which is what the notch
     /// passes through on its way from open to folded.
-    private func smoothStep(_ path: inout Path, to: CGPoint) {
+    private func smoothStep(_ path: inout Path, to: CGPoint, alongX: Bool = false) {
         guard let from = path.currentPoint else { return }
         let steps = 64
         for i in 1...steps {
             let t = CGFloat(i) / CGFloat(steps)
             let eased = t * t * t * (t * (t * 6 - 15) + 10)
-            path.addLine(to: CGPoint(x: from.x + (to.x - from.x) * eased,
-                                     y: from.y + (to.y - from.y) * t))
+            path.addLine(to: CGPoint(x: from.x + (to.x - from.x) * (alongX ? t : eased),
+                                     y: from.y + (to.y - from.y) * (alongX ? eased : t)))
         }
     }
 
@@ -656,11 +657,14 @@ struct SideNotchShape: Shape {
                 path.addLine(to: CGPoint(x: leadFar, y: leadTop + leadCorner))
             } else {
             // Screen edge, above the body.
-            path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
-            if hidden > 0 { path.addLine(to: CGPoint(x: rect.maxX - hidden, y: rect.minY)) }
-            // Flare inward and down onto the top edge.
+            let join = min(leadCurl, leadDepth, bezelJoinRadius ?? leadCurl)
+            let joinStart = bezelJoinRadius == nil ? rect.minY : leadTop - join
+            let joinDepth = bezelJoinRadius == nil ? leadDepth : join
+            path.move(to: CGPoint(x: rect.maxX, y: joinStart))
+            if hidden > 0 { path.addLine(to: CGPoint(x: rect.maxX - hidden, y: joinStart)) }
+            // Keep the body end fixed while changing only the bezel turn.
             if leadCurl > 0.001 {
-                fluidTurn(&path, to: CGPoint(x: rect.maxX - hidden - leadDepth, y: leadTop),
+                fluidTurn(&path, to: CGPoint(x: rect.maxX - hidden - joinDepth, y: leadTop),
                           leaving: CGVector(dx: 0, dy: 1), arriving: CGVector(dx: -1, dy: 0),
                           ramp: filletRamp)
             }
@@ -702,20 +706,95 @@ struct SideNotchShape: Shape {
         turn(&path, to: CGPoint(x: trailFar + trailCorner, y: bodyBottom),
              leaving: floorHeading(bodyBottom - trailCorner), arriving: CGVector(dx: 1, dy: 0),
              radius: trailCorner)
-        path.addLine(to: CGPoint(x: rect.maxX - hidden - trailFlareDepth, y: bodyBottom))
+        let join = min(trailCurl, trailFlareDepth, bezelJoinRadius ?? trailCurl)
+        let joinEnd = bezelJoinRadius == nil ? rect.maxY : bodyBottom + join
+        let joinDepth = bezelJoinRadius == nil ? trailFlareDepth : join
+        path.addLine(to: CGPoint(x: rect.maxX - hidden - joinDepth, y: bodyBottom))
         // Flare back out to the screen edge.
         if trailCurl > 0.001 {
-            fluidTurn(&path, to: CGPoint(x: rect.maxX - hidden, y: rect.maxY),
+            fluidTurn(&path, to: CGPoint(x: rect.maxX - hidden, y: joinEnd),
                       leaving: CGVector(dx: 1, dy: 0), arriving: CGVector(dx: 0, dy: 1),
                       ramp: filletRamp)
         }
         // Back out across the hidden band, whether or not there was a sweep —
         // left inside the branch above it, the flush shape came out a band
         // short on this side and no longer matched itself end to end.
-        if hidden > 0 { path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY)) }
+        if hidden > 0 { path.addLine(to: CGPoint(x: rect.maxX, y: joinEnd)) }
         path.closeSubpath()
         return path
     }
+    /// Join two nearly adjacent turns without a tiny vertical step between
+    /// them. Blend the actual rounded profile into a horizontal S-curve as
+    /// the gap closes; the same endpoints and tangents are retained.
+    private func compactEndBridge(_ path: inout Path, to destination: CGPoint,
+                                  corner: CGFloat, shoulder: CGFloat, leading: Bool) {
+        guard let start = path.currentPoint else { return }
+        let gap = destination.y - start.y
+        let width = corner + shoulder
+        guard gap > 0, width > 0 else {
+            smoothStep(&path, to: destination, alongX: true)
+            return
+        }
+        let share = min(1, gap / width)
+        let horizontal = CGVector(dx: leading ? -1 : 1, dy: 0)
+        let down = CGVector(dx: 0, dy: 1)
+        let firstHeight = (leading ? corner : shoulder) * share
+        let middle = CGPoint(x: 0, y: start.y + firstHeight)
+        var rounded = Path()
+        rounded.move(to: start)
+        if leading {
+            turn(&rounded, to: middle, leaving: horizontal, arriving: down, radius: corner)
+            fluidTurn(&rounded, to: destination, leaving: down, arriving: horizontal, ramp: filletRamp)
+        } else {
+            fluidTurn(&rounded, to: middle, leaving: horizontal, arriving: down, ramp: filletRamp)
+            turn(&rounded, to: destination, leaving: down, arriving: horizontal, radius: corner)
+        }
+        func ease(_ t: CGFloat) -> CGFloat {
+            t * t * t * (t * (t * 6 - 15) + 10)
+        }
+        let blend = ease(1 - share)
+        func append(_ point: CGPoint) {
+            let t = min(1, max(0, (point.x - start.x) / (destination.x - start.x)))
+            let blendedY = start.y + gap * ease(t)
+            path.addLine(to: CGPoint(x: point.x, y: point.y + (blendedY - point.y) * blend))
+        }
+        var previous = start
+        rounded.forEach { element in
+            switch element {
+            case .move(to: let point):
+                previous = point
+            case .line(to: let point):
+                append(point)
+                previous = point
+            case .curve(to: let end, control1: let c1, control2: let c2):
+                let start = previous
+                for index in 1...32 {
+                    let t = CGFloat(index) / 32
+                    let u = 1 - t
+                    append(CGPoint(x: u*u*u*start.x + 3*u*u*t*c1.x + 3*u*t*t*c2.x + t*t*t*end.x,
+                                   y: u*u*u*start.y + 3*u*u*t*c1.y + 3*u*t*t*c2.y + t*t*t*end.y))
+                }
+                previous = end
+            default:
+                break
+            }
+        }
+    }
+
+    /// The undeformed rail's end profile, in the notch's design points.
+    /// The compact card and the silhouette must agree about these edges.
+    func railMetrics(depth: CGFloat, length: CGFloat)
+        -> (corner: CGFloat, hidden: CGFloat, flareDepth: CGFloat, leading: CGFloat, trailing: CGFloat) {
+        let wanted = max(0, min(cornerRadius, depth / 2))
+        let hidden = max(0, min(bezelHidden, depth - wanted))
+        let flare = filletRadius ?? curlRadius
+        let flareDepth = max(0, min(filletDepth ?? flare, depth - wanted - hidden))
+        let curl = filletDepth == nil ? flareDepth : min(flare, length / 2)
+        let trailing = curl * trailingFlare
+        let corner = min(wanted, max(0, (length - curl - trailing) / 2))
+        return (corner, hidden, flareDepth, curl, trailing)
+    }
+
     /// Deform the original outline instead of splicing a second card onto
     /// its straight side. The same smoother step used by the hardware-hole
     /// bridge spreads a local change in depth into the adjacent flares.
@@ -735,10 +814,10 @@ struct SideNotchShape: Shape {
         // The reset countdown adds length to the card, not to its corners.
         // Keep the original corner dimensions while the straight run grows.
         let cornerHalf = min(half, (hoverCornerSpan ?? fullSpan) * spanFraction / 2)
-        let target = hoverTravelTarget ?? hoverCentre
-        let origin = hoverTravelOrigin ?? target
-        let travel = target - origin
-        let centre = abs(travel) > 0.001 ? hoverCentre : target
+        // The interpolated centre is authoritative even when a new hover
+        // follows nil. Selecting the destination directly in that case
+        // teleports a partially retracted lobe to the next ring.
+        let centre = hoverCentre
         let leading = half
         let trailing = half
 
@@ -753,17 +832,21 @@ struct SideNotchShape: Shape {
         let reach = hoverDepth
         let top = centre - leading
         let bottom = centre + trailing
-        let from = top - cornerHalf * 0.52
-        let to = bottom + cornerHalf * 0.52
-        // Give the inverse corner the same horizontal and vertical radius.
-        // The previous shoulder was nearly twice as wide as its rise.
-        let shoulder = min(reach * 0.42, cornerHalf * 0.52)
+        // The reference's inverse turn spans about three quarters of a ring.
+        // Use a round shoulder that scales with the original vertical rail.
+        let shoulderLimit = bezelJoinRadius == nil
+            ? cornerHalf * 0.52
+            : min(cornerHalf, NotchLayout.ringDiameter * 0.75 * spanFraction)
+        let shoulder = min(reach * 0.42, shoulderLimit)
+        let from = top - shoulder
+        let to = bottom + shoulder
         // Let the nose corners soften slightly as the extension retracts,
         // while retaining the short straight edge between them.
         let roundness = smoother((1 - fraction) / 0.65) * 0.25
-        let restingNose = min(reach - shoulder, cornerHalf * 0.74)
-        let nose = restingNose + (reach - shoulder - restingNose) * roundness
-        let noseAlong = cornerHalf * (0.48 + 0.46 * roundness)
+        // Use the same reach on both axes of the nose. Its corner is
+        // independent of the rail's bezel turns and the countdown height.
+        let nose = min(reach - shoulder, cornerHalf * (0.48 + 0.46 * roundness))
+        let noseAlong = nose
         let down = CGVector(dx: 0, dy: 1)
         let left = CGVector(dx: -1, dy: 0)
         let right = CGVector(dx: 1, dy: 0)
@@ -811,14 +894,67 @@ struct SideNotchShape: Shape {
 
         // At either end, extend the existing outer corner and leave the bezel
         // flare intact. Warping the flare by arc length creates a hooked tail.
-        let wanted = max(0, min(cornerRadius, rect.width / 2))
-        let hidden = max(0, min(bezelHidden, rect.width - wanted))
-        let flare = filletRadius ?? curlRadius
-        let flareDepth = max(0, min(filletDepth ?? flare, rect.width - wanted - hidden))
-        let curl = filletDepth == nil ? flareDepth : min(flare, rect.height / 2)
-        let leadEdge = rect.minY + curl
-        let trailEdge = rect.maxY - curl * trailingFlare
-        let corner = min(wanted, max(0, (trailEdge - leadEdge) / 2))
+        let metrics = railMetrics(depth: rect.width, length: rect.height)
+        let hidden = metrics.hidden
+        let flareDepth = metrics.flareDepth
+        let curl = metrics.leading
+        let leadEdge = rect.minY + metrics.leading
+        let trailEdge = rect.maxY - metrics.trailing
+        let corner = metrics.corner
+        if let bezelJoinRadius {
+            // Bezel turns are properties of the rail, not of the hovered
+            // card. Even while a lobe straddles an end during re-entry the
+            // turns cannot move or become rectangular.
+            let upperEdge = leadEdge
+            let lowerEdge = trailEdge
+            let upperShare = min(1, max(0, (top - upperEdge) / max(0.001, corner + shoulder)))
+            let lowerShare = min(1, max(0, (lowerEdge - bottom) / max(0.001, corner + shoulder)))
+            let upperCorner = corner * upperShare
+            let upperShoulder = shoulder * upperShare
+            let lowerCorner = corner * lowerShare
+            let lowerShoulder = shoulder * lowerShare
+            let join = min(bezelJoinRadius, curl, flareDepth)
+            let bezelX = rect.maxX - hidden
+            var outline = Path()
+            outline.move(to: CGPoint(x: rect.maxX, y: upperEdge - join))
+            outline.addLine(to: CGPoint(x: bezelX, y: upperEdge - join))
+            fluidTurn(&outline, to: CGPoint(x: bezelX - join, y: upperEdge),
+                      leaving: down, arriving: left, ramp: filletRamp)
+            outline.addLine(to: CGPoint(x: corner, y: upperEdge))
+            if top - upperEdge < corner + shoulder {
+                compactEndBridge(&outline, to: CGPoint(x: -shoulder, y: top),
+                                 corner: corner, shoulder: shoulder, leading: true)
+            } else {
+                turn(&outline, to: CGPoint(x: 0, y: upperEdge + upperCorner),
+                     leaving: left, arriving: down, radius: corner)
+                outline.addLine(to: CGPoint(x: 0, y: top - upperShoulder))
+                fluidTurn(&outline, to: CGPoint(x: -shoulder, y: top),
+                          leaving: down, arriving: left, ramp: filletRamp)
+            }
+            outline.addLine(to: CGPoint(x: -reach + nose, y: top))
+            fluidTurn(&outline, to: CGPoint(x: -reach, y: top + noseAlong),
+                      leaving: left, arriving: down, ramp: filletRamp)
+            outline.addLine(to: CGPoint(x: -reach, y: bottom - noseAlong))
+            fluidTurn(&outline, to: CGPoint(x: -reach + nose, y: bottom),
+                      leaving: down, arriving: right, ramp: filletRamp)
+            outline.addLine(to: CGPoint(x: -shoulder, y: bottom))
+            if lowerEdge - bottom < corner + shoulder {
+                compactEndBridge(&outline, to: CGPoint(x: corner, y: lowerEdge),
+                                 corner: corner, shoulder: shoulder, leading: false)
+            } else {
+                fluidTurn(&outline, to: CGPoint(x: 0, y: bottom + lowerShoulder),
+                          leaving: right, arriving: down, ramp: filletRamp)
+                outline.addLine(to: CGPoint(x: 0, y: lowerEdge - lowerCorner))
+                turn(&outline, to: CGPoint(x: corner, y: lowerEdge),
+                     leaving: down, arriving: right, radius: corner)
+            }
+            outline.addLine(to: CGPoint(x: bezelX - join, y: lowerEdge))
+            fluidTurn(&outline, to: CGPoint(x: bezelX, y: lowerEdge + join),
+                      leaving: right, arriving: down, ramp: filletRamp)
+            outline.addLine(to: CGPoint(x: rect.maxX, y: lowerEdge + join))
+            outline.closeSubpath()
+            return outline
+        }
         // The end follows the lobe as it starts to retract, then releases
         // gradually as the extension shrinks into the notch. The outer
         // corner should neither detach early nor hold a strip to the end.
@@ -973,6 +1109,52 @@ struct SideNotchShape: Shape {
                 result.closeSubpath()
             }
         }
-        return result
+        // While the lobe is fully open, preserve the exact outer nose as
+        // the attachment deforms near either end of the rail. Blending the
+        // two warped paths changed the radius mid-travel. Only the joining
+        // curve may deform; the outer corners translate with the card.
+        guard fraction >= 0.999, reach > shoulder + nose + 4 else { return result }
+        let joinWidth = min(30, (reach - shoulder - nose) / 2)
+        let seam = -reach + nose + joinWidth
+        var intersections: [CGFloat] = []
+        var lastPoint: CGPoint?
+        var firstPoint: CGPoint?
+        func intersect(_ point: CGPoint) {
+            if let last = lastPoint, (last.x < seam && point.x >= seam) || (point.x < seam && last.x >= seam) {
+                let t = (seam - last.x) / (point.x - last.x)
+                intersections.append(last.y + (point.y - last.y) * t)
+            }
+            lastPoint = point
+        }
+        result.forEach {
+            switch $0 {
+            case .move(to: let point): firstPoint = point; lastPoint = point
+            case .line(to: let point): intersect(point)
+            case .closeSubpath: if let firstPoint { intersect(firstPoint) }
+            default: break
+            }
+        }
+        guard let joinTop = intersections.min(), let joinBottom = intersections.max(), joinTop < joinBottom else { return result }
+        let noseX = -reach + nose
+        let control = joinWidth / 3
+        var stableNose = Path()
+        stableNose.move(to: CGPoint(x: seam + 0.5, y: joinTop))
+        stableNose.addLine(to: CGPoint(x: seam, y: joinTop))
+        stableNose.addCurve(to: CGPoint(x: noseX, y: top),
+                            control1: CGPoint(x: seam - control, y: joinTop),
+                            control2: CGPoint(x: noseX + control, y: top))
+        fluidTurn(&stableNose, to: CGPoint(x: -reach, y: top + noseAlong),
+                  leaving: left, arriving: down, ramp: filletRamp)
+        stableNose.addLine(to: CGPoint(x: -reach, y: bottom - noseAlong))
+        fluidTurn(&stableNose, to: CGPoint(x: noseX, y: bottom),
+                  leaving: down, arriving: right, ramp: filletRamp)
+        stableNose.addCurve(to: CGPoint(x: seam, y: joinBottom),
+                            control1: CGPoint(x: noseX + control, y: bottom),
+                            control2: CGPoint(x: seam - control, y: joinBottom))
+        stableNose.addLine(to: CGPoint(x: seam + 0.5, y: joinBottom))
+        stableNose.closeSubpath()
+        let rail = Path(CGRect(x: seam, y: rect.minY - rect.height,
+                               width: rect.maxX - seam + 1, height: rect.height * 3))
+        return result.intersection(rail).union(stableNose)
     }
 }

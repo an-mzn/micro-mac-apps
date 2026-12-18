@@ -31,35 +31,43 @@ struct CompactAIHoverCard: View {
                       height: size.height + (reset == nil ? 0 : 28))
     }
 
+    private struct SpendRequestKey: Hashable {
+        let providerID: String
+        let period: CompactSpendPeriod?
+    }
+
     var body: some View {
         let readings = Self.readings(for: snapshot)
         VStack(alignment: .leading, spacing: 8) {
-            Text(snapshot.displayName)
-                .font(.system(size: 13, weight: .light))
-                .lineLimit(1)
+            providerCaption {
+                Text(snapshot.displayName)
+                    .font(.system(size: 13, weight: .light))
+                    .lineLimit(1)
+            }
             HStack(alignment: .top, spacing: Self.spacing) {
                 ForEach(readings.indices, id: \.self) { index in
                     let reading = readings[index]
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(reading.value)
-                            .font(.system(size: 21.5, weight: .light))
-                            .monospacedDigit()
-                            .fixedSize()
-                        Text(reading.label)
-                            .font(.system(size: 12, weight: .light))
-                            .foregroundStyle(.white.opacity(0.70))
-                            .accessibilityLabel(reading.spokenLabel ?? reading.label)
-                            .fixedSize()
+                        priceValue(reading)
+                        providerCaption {
+                            Text(reading.label)
+                                .font(.system(size: 12, weight: .light))
+                                .foregroundStyle(.white.opacity(0.70))
+                                .accessibilityLabel(reading.spokenLabel ?? reading.label)
+                                .fixedSize()
+                        }
                     }
                     .frame(width: Self.columnWidth(reading), alignment: .leading)
                 }
             }
             if let countdown = Self.resetText(for: snapshot, now: now) {
-                Text(countdown)
-                    .font(.system(size: 12, weight: .light))
-                    .foregroundStyle(.white.opacity(0.70))
-                    .fixedSize()
-                    .padding(.top, 4)
+                providerCaption {
+                    Text(countdown)
+                        .font(.system(size: 12, weight: .light))
+                        .foregroundStyle(.white.opacity(0.70))
+                        .fixedSize()
+                }
+                .padding(.top, 4)
             }
         }
         .padding(.horizontal, edge.isVertical ? 24 : 28)
@@ -67,9 +75,47 @@ struct CompactAIHoverCard: View {
                height: Self.size(for: snapshot, edge: edge, now: now).height, alignment: .leading)
         .foregroundStyle(.white)
         .modifier(CompactHoverBackground(edge: edge, enabled: drawsBackground))
-        .task(id: CompactSpendPeriod(window: snapshot.headline)) {
+        .task(id: SpendRequestKey(providerID: snapshot.id, period: CompactSpendPeriod(window: snapshot.headline))) {
             cost?.requestCompactSpend(for: snapshot.headline, plan: snapshot.plan)
             if snapshot.headline?.money != nil { prices.refreshIfDue() }
+        }
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var providerTextTransition: AnyTransition {
+        reduceMotion ? .identity : .asymmetric(
+            insertion: .opacity.animation(NotchMotion.compactTextReveal),
+            removal: .opacity.animation(NotchMotion.compactTextHide)
+        )
+    }
+
+    private func priceValue(_ reading: Reading) -> some View {
+        ZStack(alignment: .leading) {
+            if reading.amount == nil {
+                // A placeholder belongs to its provider, even when the next
+                // provider has the same missing-value glyph.
+                Text(reading.value)
+                    .font(.system(size: 21.5, weight: .light))
+                    .fixedSize()
+                    .id(snapshot.id)
+                    .transition(providerTextTransition)
+                    .zIndex(1)
+            } else {
+                RollingPrice(text: reading.value, amount: reading.amount)
+                    .transition(providerTextTransition)
+            }
+        }
+        .frame(height: 27)
+        .clipped()
+    }
+
+    private func providerCaption<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ZStack(alignment: .leading) {
+            content()
+                .id(snapshot.id)
+                .transition(providerTextTransition)
+                .zIndex(1)
         }
     }
 
@@ -85,6 +131,7 @@ struct CompactAIHoverCard: View {
 
     private struct Reading {
         let value: String
+        let amount: Double?
         let label: String
         var spokenLabel: String?
     }
@@ -136,17 +183,19 @@ struct CompactAIHoverCard: View {
     }
 
     private static func readings(for snapshot: ProviderSnapshot) -> [Reading] {
-        let values = dollarValues(for: snapshot)
+        let amounts = dollarAmounts(for: snapshot)
+        let values = (spent: amounts.spent.map(MoneyFormat.usd) ?? "—",
+                      left: amounts.left.map(MoneyFormat.usd) ?? "—")
         let evidence = reportedReading(for: snapshot)
         let reported = evidence?.primary == true
         let creditEquivalent = evidence?.reading.unitRate != nil
         let extraBalance = evidence?.primary == false && evidence?.reading.spent == nil
             && evidence?.reading.remaining != nil && values.spent == "—"
         return [
-            Reading(value: values.spent, label: L10n.t("Spent"),
+            Reading(value: values.spent, amount: amounts.spent, label: L10n.t("Spent"),
                     spokenLabel: creditEquivalent ? L10n.t("Credit-equivalent spend") :
                         reported ? nil : L10n.t("API-equivalent spend since reset")),
-            Reading(value: values.left, label: extraBalance ? L10n.t("Balance") : L10n.t("Left"),
+            Reading(value: values.left, amount: amounts.left, label: extraBalance ? L10n.t("Balance") : L10n.t("Left"),
                     spokenLabel: creditEquivalent ? L10n.t("Credit-equivalent allowance left") :
                         reported || extraBalance ? nil : L10n.t("Estimated API-equivalent allowance left"))
         ]

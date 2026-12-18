@@ -204,7 +204,7 @@ struct NotchRootView: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
             .coordinateSpace(name: Self.panelSpace)
         }
-        .animation(motion(NotchMotion.unfold), value: model.isExpanded)
+        .animation(motion(model.isExpanded && model.concealsWhenFolded ? NotchMotion.edgeOpen : NotchMotion.unfold), value: model.isExpanded)
         .tint(model.accentColor.color)
         .environment(\.codenotchAccentColor, model.accentColor.color)
         // The drawn style, not the chosen one: on the top edge the dock style
@@ -256,12 +256,14 @@ struct NotchRootView: View {
     /// to divide from; hiding, any delay at all lets the notch start folding
     /// first, and the arc reads as going with the frame rather than into it.
     private var orbMotion: Animation {
-        model.isExpanded
-            // Shown only as it starts to push out: until then it is buried
-            // in a notch still opening round it, and anything of it could
-            // show outside a flare not yet where it will be.
+        Self.settingsOrbMotion(isExpanded: model.isExpanded)
+    }
+
+    // Keep the handle's liquid motion independent of the faster ring reveal.
+    // These timings are the original, visually verified handle animation.
+    static func settingsOrbMotion(isExpanded: Bool) -> Animation {
+        isExpanded
             ? .linear(duration: 0.01).delay(Self.arcDivides)
-            // Once it is back in: only then gone.
             : .linear(duration: 0.04).delay(Self.arcQuickReturn * 0.9)
     }
 
@@ -285,12 +287,18 @@ struct NotchRootView: View {
 
     /// The arc's timing, whichever way it is going.
     private var arcMotion: Animation {
+        Self.settingsArcMotion(arcsOut: arcsOut, concealsWhenFolded: model.concealsWhenFolded,
+                               quick: arcQuick, straight: arcStraight)
+    }
+
+    static func settingsArcMotion(arcsOut: Bool, concealsWhenFolded: Bool,
+                                  quick: Bool, straight: Bool) -> Animation {
         guard arcsOut else {
-            let duration = model.concealsWhenFolded ? Self.edgeHoverArcReturn
-                : arcQuick ? Self.arcQuickReturn : Self.arcReturn
+            let duration = concealsWhenFolded ? Self.edgeHoverArcReturn
+                : quick ? Self.arcQuickReturn : Self.arcReturn
             return .easeInOut(duration: duration)
         }
-        return arcStraight ? .easeOut(duration: 0.35) : Self.arcDivide.delay(Self.arcDivides)
+        return straight ? .easeOut(duration: 0.35) : Self.arcDivide.delay(Self.arcDivides)
     }
 
     /// When the arcs start dividing, into the notch's unfold: once it is open
@@ -430,7 +438,15 @@ struct NotchRootView: View {
             // notch has the app either side of it, not that every number is
             // printed twice.
             .overlay(alignment: contentAlignment) {
-                if wing.carriesCells { cells.opacity(model.quickSettingsPhase.showsSurface ? 0 : 1) }
+                if wing.carriesCells {
+                    cells.opacity(model.quickSettingsPhase.showsSurface ? 0 : 1)
+                        // A fixed expanded-length layer is centred on the
+                        // moving outline. Its origin does not follow either
+                        // tip of the shrinking shape.
+                        .frame(width: model.cutout == nil && !model.edge.isVertical ? model.shapeLength : nil,
+                               height: model.cutout == nil && model.edge.isVertical ? model.shapeLength : nil,
+                               alignment: model.edge.isVertical ? .top : .leading)
+                }
             }
             .overlay(alignment: wing.onTheLeft ? .topTrailing : .topLeading) {
                 if !wing.carriesCells { readingAcross(wing) }
@@ -591,18 +607,14 @@ struct NotchRootView: View {
         let body = place.rect(along: lead, across: -Self.bezelBleed,
                               length: end - lead, depth: wing.depth * scale)
         var shape = model.notchShape(for: wing)
+        if model.edge.isVertical {
+            shape.bezelJoinRadius = CompactAIHoverCard.bezelJoinRadius
+        }
         if let card {
             let centre = CGPoint(x: card.midX, y: card.midY)
             shape.hoverCentre = (place.along(of: centre) - lead) / scale
             shape.hoverFullSpan = (model.edge.isVertical ? card.height : card.width) / scale
-            if model.edge.isVertical { shape.hoverCornerSpan = CompactAIHoverCard.size.height / scale }
-            shape.hoverTravelTarget = shape.hoverCentre
-            if let originIndex = model.hoverTransitionOriginIndex,
-               let origin = geometry.compactHoverRect(index: originIndex, includingDetailed: true) {
-                shape.hoverTravelOrigin = (place.along(of: CGPoint(x: origin.midX, y: origin.midY)) - lead) / scale
-            } else {
-                shape.hoverTravelOrigin = shape.hoverCentre
-            }
+            if model.edge.isVertical { shape.hoverCornerSpan = CompactAIHoverCard.contourCornerSpan / scale }
             if model.isExpanded, let index = model.hoveredIndex,
                !model.showsDetailedHover(at: index),
                model.updatePrompt == nil, model.activeResetAlert == nil {
@@ -617,11 +629,7 @@ struct NotchRootView: View {
 
     private var compactHoverMotion: Animation {
         guard model.hoveredIndex != nil else { return NotchMotion.compactRetract }
-        if let current = model.hoveredIndex, let previous = model.hoverTransitionOriginIndex,
-           previous != current {
-            return NotchMotion.compactTravel
-        }
-        return NotchMotion.unfold
+        return NotchMotion.compactTravel
     }
 
     private func hoverSilhouette(_ place: NotchPlacement, wing: NotchViewModel.Wing) -> some View {
@@ -634,11 +642,13 @@ struct NotchRootView: View {
                let rect = geometry.compactHoverRect(index: index) {
                 CompactAIHoverCard(snapshot: snapshot, edge: model.edge, drawsBackground: false, now: model.now)
                     .position(x: rect.midX, y: rect.midY)
-                    .id(snapshot.id)
                     .transition(.asymmetric(
                         insertion: .opacity.animation(motion(NotchMotion.compactTextReveal)),
                         removal: .opacity.animation(motion(NotchMotion.compactTextHide))
                     ))
+                    // Keep the departing lettering above the black surface
+                    // until its opacity transition completes.
+                    .zIndex(1)
             }
         }
         .frame(width: place.panelSize.width, height: place.panelSize.height)
@@ -741,15 +751,28 @@ struct NotchRootView: View {
                     model.renderedCellFrames[snapshot.id] = frame
                 }
                 .onDisappear { model.renderedCellFrames.removeValue(forKey: snapshot.id) }
-                .opacity(model.isExpanded ? 1 : 0)
-                // A short slide toward the edge, no scaling: the clip is
-                // already doing the concealing, and scaling on top of it
-                // reads as two effects fighting.
+                .opacity(model.concealsWhenFolded ? 1 : (model.isExpanded ? 1 : 0))
+                .modifier(EdgeRingReveal(
+                    progress: model.isExpanded ? 1 : 0,
+                    enabled: model.concealsWhenFolded,
+                    foldedOffset: CGPoint(
+                        x: model.edge.alongDirection.x * (model.shapeLength / 2 - model.ringCenter(index: index))
+                            + model.edge.outward.x * model.ringAcross,
+                        y: model.edge.alongDirection.y * (model.shapeLength / 2 - model.ringCenter(index: index))
+                            + model.edge.outward.y * model.ringAcross
+                    ),
+                    lag: NotchMotion.edgeRingLag(index: index, count: model.snapshots.count),
+                    anchor: UnitPoint(x: 0.5, y: model.showsCellReading
+                                      ? NotchLayout.ringDiameter / (2 * NotchLayout.cellExtent) : 0.5)
+                ))
                 .offset(
-                    x: model.isExpanded ? 0 : model.edge.outward.x * Design.px(28),
-                    y: model.isExpanded ? 0 : model.edge.outward.y * Design.px(28)
+                    x: model.isExpanded || model.concealsWhenFolded ? 0 : model.edge.outward.x * Design.px(28),
+                    y: model.isExpanded || model.concealsWhenFolded ? 0 : model.edge.outward.y * Design.px(28)
                 )
-                .animation(motion(NotchMotion.stagger(index: index)), value: model.isExpanded)
+                .animation(motion(model.concealsWhenFolded
+                                  ? model.isExpanded ? NotchMotion.edgeOpen : NotchMotion.unfold
+                                  : NotchMotion.stagger(index: index)),
+                           value: model.isExpanded)
                 .transition(.opacity.combined(with: .offset(
                     x: model.edge.outward.x * Design.px(28),
                     y: model.edge.outward.y * Design.px(28)
@@ -802,6 +825,14 @@ struct NotchRootView: View {
     /// The corner of the shape's own frame where the stack starts and the
     /// bezel is — the origin everything inside it is measured from.
     private var contentAlignment: Alignment {
+        if model.cutout == nil {
+            switch model.edge {
+            case .right: return .trailing
+            case .left: return .leading
+            case .top: return .top
+            case .bottom: return .bottom
+            }
+        }
         switch model.edge {
         case .right:  return .topTrailing
         case .left:   return .topLeading
