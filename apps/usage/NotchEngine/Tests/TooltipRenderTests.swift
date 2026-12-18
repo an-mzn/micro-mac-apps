@@ -9,6 +9,32 @@ import SwiftUI
 /// `TOOLTIP_RENDER_PATH` and the frame is written there.
 @MainActor
 final class TooltipRenderTests: XCTestCase {
+    func testCarriedNotchKeepsItsGlyphAndReadingVisibleInLightAppearance() throws {
+        let track = BorderTrack(width: 400, height: 500)
+        let snapshot = ProviderSnapshot(id: "fixture", displayName: "Provider", glyph: .openai,
+                                        fidelity: .official, status: .ok,
+                                        windows: [LimitWindow(id: "weekly", label: "Weekly", usedFraction: 1)],
+                                        headlineID: "weekly")
+        let passage = CornerPassageView(track: track, corner: .topRight, before: 140, after: 0,
+                                        depth: 70, bleed: 2, cornerRadius: 10, flare: 12,
+                                        place: track.width + track.height / 2,
+                                        rings: [PassageRing(id: snapshot.id, cell: ProviderCell(snapshot: snapshot), offset: 0)],
+                                        ringInset: 35, straight: .right)
+        let renderer = ImageRenderer(content: passage.environment(\.colorScheme, .light))
+        let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+        let centre = Int(track.width - 35)
+        var brightInk = 0
+        for x in (centre - 15)...(centre + 15) {
+            for y in 215...285 {
+                guard let color = pixels.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if color.alphaComponent > 0.8 && min(color.redComponent, color.greenComponent, color.blueComponent) > 0.65 {
+                    brightInk += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(brightInk, 15, "the carried glyph and percentage must remain visible against black")
+    }
+
     func testAmpDetailsRenderBesideTheHoveredRing() throws {
         let reading = try AmpUsage.parse(AmpFixture.tier)
         let model = NotchViewModel()

@@ -202,6 +202,8 @@ struct CornerPassageView: View {
             }
         }
         .frame(width: track.width, height: track.height, alignment: .topLeading)
+        .environment(\.notchSurfaceStyle, .solid)
+        .environment(\.colorScheme, .dark)
         .allowsHitTesting(false)
     }
 
@@ -428,6 +430,10 @@ final class CornerPassageOverlay {
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        // The carried contour is always painted black. Resolve the dynamic
+        // glyph, ring-track and reading colours against that surface, even
+        // if the desktop is using Aqua.
+        panel.appearance = NotchSurfaceStyle.solid.panelAppearance(reduceTransparency: false)
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.isReleasedWhenClosed = false

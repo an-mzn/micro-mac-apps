@@ -1237,7 +1237,9 @@ final class NotchWindowController {
                                    isRefreshing: model.isRefreshing(snapshot),
                                    weeklyRing: model.weeklyRing,
                                    showsWeeklyReading: model.weeklyReading,
-                                   showsReading: model.showsCellReading),
+                                   showsReading: model.showsCellReading,
+                                   showsRemaining: model.showsRemainingInNotch,
+                                   shutRingsWhenSpent: model.shutRingsWhenSpent),
                 // The rings are solid: stretching the notch does not move
                 // them off the hand.
                 offset: sign * (a + (b - a) * turned) + back)
