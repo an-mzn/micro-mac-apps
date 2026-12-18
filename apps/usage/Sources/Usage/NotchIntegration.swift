@@ -146,6 +146,33 @@ final class NotchIntegration: NSObject {
         } catch { /* Existing Usage data remains available if the bridge cannot be written. */ }
     }
 
+    /// Import the established notch labels once, matching unique identities
+    /// rather than display order or the names being replaced.
+    func existingNotchNames(for profiles: [Profile]) -> [UUID: String] {
+        let imported = Set(defaults.stringArray(forKey: "notchNamesImported") ?? [])
+        let accounts = readings
+        func identity(_ value: String?) -> String? {
+            guard let address = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+                  !address.isEmpty else { return nil }
+            return address
+        }
+        var names: [UUID: String] = [:]
+        for profile in profiles where profile.usesCodexCLI && !imported.contains(profile.id.uuidString) {
+            guard let address = identity(profile.identity.account.email),
+                  profiles.filter({ $0.usesCodexCLI && identity($0.identity.account.email) == address }).count == 1 else { continue }
+            let matches = accounts.filter { $0.provider == "openai" && identity($0.account) == address }
+            guard matches.count == 1, let name = matches.first?.name,
+                  !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            names[profile.id] = name
+        }
+        return names
+    }
+
+    func markNotchNamesImported(_ ids: [UUID]) {
+        let imported = Set(defaults.stringArray(forKey: "notchNamesImported") ?? [])
+        defaults.set(imported.union(ids.map(\.uuidString)).sorted(), forKey: "notchNamesImported")
+    }
+
     var readings: [Reading] {
         let url = bridgeFolder.appendingPathComponent("notch-readings.json")
         guard let data = try? Data(contentsOf: url),

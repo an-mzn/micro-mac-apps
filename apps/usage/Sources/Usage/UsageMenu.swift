@@ -183,7 +183,10 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
             self?.updateIcon()
             self?.schedule()
         }
-        notch.onChange = { [weak self] in self?.refreshOpenMenuContents() }
+        notch.onChange = { [weak self] in
+            self?.importNotchAccountNames()
+            self?.refreshOpenMenuContents()
+        }
         notch.onRefresh = { [weak self] in self?.refreshAll() }
         notch.onQuit = { NSApp.terminate(nil) }
         notch.publish(config.profiles)
@@ -659,6 +662,23 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         item.button?.toolTip = nil
         item.button?.setAccessibilityLabel(details.isEmpty ? "Usage" :
             details.joined(separator: " | ") + (stale ? " · stale" : ""))
+    }
+
+    private func importNotchAccountNames() {
+        guard !loadFailed else { return }
+        let names = notch.existingNotchNames(for: config.profiles)
+        guard !names.isEmpty else { return }
+        var next = config
+        for index in next.profiles.indices {
+            let id = next.profiles[index].id
+            if let name = names[id] { next.profiles[index].label = name }
+        }
+        do {
+            if next != config { try commit(next) }
+            notch.markNotchNamesImported(Array(names.keys))
+        } catch {
+            storageProblem = true
+        }
     }
 
     private func commit(_ next: Configuration) throws {
