@@ -178,11 +178,10 @@ struct CornerPassageView: View {
             // The rings, carried round with it: along a line their own depth
             // in from the border that takes the corner in a curve, so they go
             // round it rather than stepping from one edge to the next.
-            let layouts = ringLayouts()
-            ForEach(Array(rings.enumerated()), id: \.element.id) { index, ring in
+            ForEach(rings) { ring in
                 ring.cell
-                    .scaleEffect(layouts[index].scale)
-                    .position(layouts[index].centre)
+                    .scaleEffect(ringScale)
+                    .position(ringPoint(track.wrapped(place + ring.offset)))
             }
 
             // Carried, the settings arc is the six dots that carry it — turned
@@ -212,7 +211,7 @@ struct CornerPassageView: View {
     /// round each corner on a curve rather than across it.
     func ringPoint(_ t: CGFloat) -> CGPoint {
         let d = ringInset
-        let round = 2.8 * d
+        let round = 1.6 * d
         let w = track.width, h = track.height
         func inset(_ t: CGFloat) -> CGPoint {
             let (edge, along) = track.place(at: t)
@@ -223,7 +222,6 @@ struct CornerPassageView: View {
             case .left:   return CGPoint(x: d, y: along)
             }
         }
-        if straight != nil { return inset(t) }
         for corner in BorderTrack.Corner.allCases {
             var off = track.wrapped(t - track.position(of: corner))
             if off > track.perimeter / 2 { off -= track.perimeter }
@@ -245,68 +243,6 @@ struct CornerPassageView: View {
             return CGPoint(x: x, y: y)
         }
         return inset(t)
-    }
-
-    struct RingLayout {
-        let centre: CGPoint
-        let offset: CGFloat
-        let scale: CGFloat
-    }
-
-    /// The inset curve is shorter than the screen's perimeter. Keep the
-    /// carried cells at their normal size by giving them more distance along
-    /// the curve, and let the two ends of the liquid outline follow them.
-    func ringLayouts() -> [RingLayout] {
-        func layout(at offset: CGFloat) -> RingLayout {
-            RingLayout(centre: ringPoint(track.wrapped(place + offset)),
-                       offset: offset, scale: ringScale)
-        }
-        var layouts = rings.map { layout(at: $0.offset) }
-        guard straight == nil, layouts.count > 1, ringScale > 0 else { return layouts }
-
-        let order = rings.indices.sorted { rings[$0].offset < rings[$1].offset }
-        let middle = (order.count - 1) / 2
-        var placed = [order[middle]]
-        let width = NotchLayout.ringDiameter * ringScale + 2
-        let height = NotchLayout.cellExtent * ringScale + 2
-
-        func move(_ index: Int, direction: CGFloat) {
-            let original = rings[index].offset
-            let limit = track.perimeter / 2
-            func fits(_ distance: CGFloat) -> Bool {
-                let point = layout(at: original + direction * distance).centre
-                return placed.allSatisfy { other in
-                    let previous = layouts[other].centre
-                    return abs(point.x - previous.x) >= width || abs(point.y - previous.y) >= height
-                }
-            }
-            var low: CGFloat = 0
-            var high: CGFloat = 0
-            while !fits(high), high < limit {
-                low = high
-                high += 2
-            }
-            if high > 0 {
-                for _ in 0..<10 {
-                    let mid = (low + high) / 2
-                    if fits(mid) { high = mid } else { low = mid }
-                }
-                layouts[index] = layout(at: original + direction * high)
-            }
-            placed.append(index)
-        }
-
-        for index in order[..<middle].reversed() { move(index, direction: -1) }
-        for index in order[(middle + 1)...] { move(index, direction: 1) }
-        return layouts
-    }
-
-    private var expandedEnds: (before: CGFloat, after: CGFloat) {
-        guard straight == nil, !rings.isEmpty else { return (before, after) }
-        let original = rings.map(\.offset)
-        let actual = ringLayouts().map(\.offset)
-        return (before + max(0, (original.min() ?? 0) - (actual.min() ?? 0)),
-                after + max(0, (actual.max() ?? 0) - (original.max() ?? 0)))
     }
 
     /// Which way the border runs along an edge, clockwise.
@@ -336,8 +272,7 @@ struct CornerPassageView: View {
             }
         }()
         let m = Self.margin
-        let ends = expandedEnds
-        let reach = ends.before + ends.after + max(depth, depthAfter ?? depth) + 3 * goo
+        let reach = before + after + max(depth, depthAfter ?? depth) + 3 * goo
         let inward = CGPoint(x: inFirst.x + inSecond.x, y: inFirst.y + inSecond.y)
         let a = CGPoint(x: point.x + m - inward.x * m, y: point.y + m - inward.y * m)
         let b = CGPoint(x: point.x + m + inward.x * reach, y: point.y + m + inward.y * reach)
@@ -351,9 +286,6 @@ struct CornerPassageView: View {
         if let edge = straight { return [whole(on: edge)] }
         var parts: [Path] = []
         let (first, second) = BorderTrack.edges(of: corner)
-        let ends = expandedEnds
-        let before = ends.before
-        let after = ends.after
         let visible = depth - bleed
         // Each part reaches right into the corner, so the two overlap in it.
         if before > 0.5 {

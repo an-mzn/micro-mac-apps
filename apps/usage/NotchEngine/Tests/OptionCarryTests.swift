@@ -106,42 +106,33 @@ final class BorderTrackTests: XCTestCase {
     }
 }
 
+/// Keep the creator's original corner trajectory independent of hover
+/// and compact-card geometry changes.
 @MainActor
-final class CornerCellSpacingTests: XCTestCase {
-    func testCarriedCellsNeverOverlapOnAnyCorner() {
+final class OriginalCornerTrajectoryTests: XCTestCase {
+    func testOriginalInsetCurveOnEveryCorner() {
         let track = BorderTrack(width: 1800, height: 1169)
-        let rings = (0..<4).map { index in
-            let snapshot = ProviderSnapshot(id: "fixture-\(index)", displayName: "Provider", glyph: .claude,
-                                            fidelity: .official, status: .ok, windows: [])
-            return PassageRing(id: snapshot.id, cell: ProviderCell(snapshot: snapshot),
-                               offset: CGFloat(index) * 60 - 90)
-        }
-        for corner in BorderTrack.Corner.allCases {
-            for offset in stride(from: -130.0, through: 130.0, by: 2.0) {
-                let passage = CornerPassageView(track: track, corner: corner, before: 150 - offset, after: 150 + offset,
-                                                depth: 70, bleed: 2, cornerRadius: 10, flare: 12,
-                                                place: track.position(of: corner) + offset,
-                                                rings: rings, ringInset: 35)
-                let layouts = passage.ringLayouts()
-                let boxes = layouts.map { item in
-                    CGRect(x: item.centre.x - NotchLayout.ringDiameter * item.scale / 2,
-                           y: item.centre.y - NotchLayout.cellExtent * item.scale / 2,
-                           width: NotchLayout.ringDiameter * item.scale,
-                           height: NotchLayout.cellExtent * item.scale)
-                }
-                for i in 0..<(boxes.count - 1) {
-                    for j in (i + 1)..<boxes.count {
-                        XCTAssertFalse(boxes[i].intersects(boxes[j]), "Overlap at \(corner), \(offset)")
-                    }
-                }
-                XCTAssertTrue(layouts.allSatisfy { $0.scale == 1 }, "Carried rings keep their normal size")
-                let outline = passage.parts
-                for layout in layouts {
-                    let point = CGPoint(x: layout.centre.x + CornerPassageView.margin,
-                                        y: layout.centre.y + CornerPassageView.margin)
-                    XCTAssertTrue(outline.contains { $0.contains(point) },
-                                  "The outline must follow the carried cell at \(corner), \(offset)")
-                }
+        let inset: CGFloat = 35
+        let round = 1.6 * inset
+        let cornerInset = (round + inset) / 2 - 3 * (round - inset) * 0.8 / 8
+        let expected: [BorderTrack.Corner: CGPoint] = [
+            .topLeft: CGPoint(x: cornerInset, y: cornerInset),
+            .topRight: CGPoint(x: track.width - cornerInset, y: cornerInset),
+            .bottomRight: CGPoint(x: track.width - cornerInset, y: track.height - cornerInset),
+            .bottomLeft: CGPoint(x: cornerInset, y: track.height - cornerInset)
+        ]
+        for (corner, point) in expected {
+            let passage = CornerPassageView(track: track, corner: corner, before: 150, after: 150,
+                                            depth: 70, bleed: 2, cornerRadius: 10, flare: 12,
+                                            ringInset: inset)
+            let centre = track.position(of: corner)
+            let actual = passage.ringPoint(centre)
+            XCTAssertEqual(actual.x, point.x, accuracy: 0.001)
+            XCTAssertEqual(actual.y, point.y, accuracy: 0.001)
+            for end in [-round, round] {
+                let before = passage.ringPoint(track.wrapped(centre + end - 0.001))
+                let after = passage.ringPoint(track.wrapped(centre + end + 0.001))
+                XCTAssertLessThan(hypot(before.x - after.x, before.y - after.y), 0.01)
             }
         }
     }
