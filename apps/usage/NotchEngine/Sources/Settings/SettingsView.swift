@@ -542,7 +542,6 @@ struct SettingsView: View {
     /// The credit link lights up under the pointer. A `Link` gives no hover
     /// feedback of its own on macOS, so without this the only sign it is
     /// clickable is the cursor.
-    @State private var authorLinkHovered = false
     /// Whether the sidebar is in compact icon-only mode.
     @AppStorage("settingsSidebarCollapsed") private var isSidebarCollapsed = false
     /// A short-lived acknowledgement for the recenter action. The notch may
@@ -819,7 +818,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     SettingsQuitRow(isMini: false, quit: quit)
                     HStack(spacing: 8) {
-                        Text("Usage · Notch")
+                        Text("Usage")
                             .font(.system(size: 11, weight: .regular))
                             .foregroundStyle(.white.opacity(0.32))
                         Spacer(minLength: 0)
@@ -1891,18 +1890,7 @@ struct SettingsView: View {
             // ever matters on this one, and "blocking the UI" is exactly
             // what an unrelated pane earns for it.
             Section {
-                HStack(spacing: 4) {
-                    Text(L10n.t("App designed and developed by"))
-                    Link("@hivinz_", destination: SettingsView.authorURL)
-                        .foregroundStyle(authorLinkHovered
-                                         ? preferences.accentColor.color : .primary)
-                        .underline(authorLinkHovered)
-                        .animation(.easeOut(duration: 0.12), value: authorLinkHovered)
-                        .onHover { inside in
-                            authorLinkHovered = inside
-                            if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-                        }
-                }
+                Text(SettingsView.authorCredit)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             }
@@ -1985,7 +1973,7 @@ struct SettingsView: View {
         "\(Int((scale * 100).rounded()))%"
     }
 
-    static let authorURL = URL(string: "https://x.com/hivinz_")!
+    static let authorCredit = "Referenced CodeNotch by Vinz"
 
     /// The band across the top of the panel that the traffic lights sit in.
     ///

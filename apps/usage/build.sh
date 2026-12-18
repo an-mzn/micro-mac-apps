@@ -27,7 +27,7 @@ staging="$out/.Usage.app.new"
 rm -rf "$staging"
 ditto .xcodebuild/Build/Products/Release/Usage.app "$staging"
 mkdir -p "$staging/Contents/Helpers"
-helper="$staging/Contents/Helpers/Usage Notch.app"
+helper="$staging/Contents/Helpers/Usage.app"
 ditto .notchbuild/Build/Products/Release/Codenotch.app "$helper"
 # Updates are delivered with Usage; remove the upstream update endpoint from
 # the bundled engine. Its original bundle identifier and data stay intact.

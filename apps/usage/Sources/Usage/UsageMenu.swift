@@ -1349,11 +1349,9 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
         let advanced = NSButton(title: "Notch & integrations settings…", target: self,
                                 action: #selector(openNotchSettings))
         advanced.isEnabled = notch.available
-        let credit = NSTextField(wrappingLabelWithString: "Notch technology based on Codenotch by Vinz (MIT licence).")
+        let credit = NSTextField(wrappingLabelWithString: "Referenced CodeNotch by Vinz")
         credit.textColor = .secondaryLabelColor
-        let source = NSButton(title: "Original project on GitHub", target: self,
-                              action: #selector(openNotchCredits))
-        let notchPage = settingsPage([notchToggle, advanced, credit, source])
+        let notchPage = settingsPage([notchToggle, advanced, credit])
         let notchItem = NSTabViewItem(viewController: pageController(title: "Notch", view: notchPage))
         notchItem.label = "Notch"
         notchItem.image = NSImage(systemSymbolName: "rectangle.righthalf.inset.filled", accessibilityDescription: nil)
@@ -1388,10 +1386,6 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTextFi
     }
 
     @objc private func openNotchSettings() { notch.openSettings() }
-
-    @objc private func openNotchCredits() {
-        NSWorkspace.shared.open(URL(string: "https://github.com/vinzdg/codenotch")!)
-    }
 
     private func installApplicationMenu() {
         let mainMenu = NSMenu()

@@ -282,7 +282,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         )
         // Kept for the Window menu and Mission Control; hidden from the bar
         // itself, where the sidebar already names what you are looking at.
-        window.title = UsageHost.managed ? "Usage – Notch & Integrations" : L10n.t("Codenotch Settings")
+        window.title = UsageHost.managed ? "Usage" : L10n.t("Codenotch Settings")
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         // A floating rounded panel rather than a square window. The rounded

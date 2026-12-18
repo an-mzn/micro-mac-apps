@@ -20,7 +20,7 @@ final class NotchIntegration: NSObject {
     var onQuit: (() -> Void)?
 
     private var bundleURL: URL {
-        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/Usage Notch.app")
+        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/Usage.app")
     }
 
     var available: Bool { FileManager.default.fileExists(atPath: bundleURL.path) }
