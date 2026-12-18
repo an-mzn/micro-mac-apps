@@ -106,6 +106,47 @@ final class BorderTrackTests: XCTestCase {
     }
 }
 
+@MainActor
+final class CornerCellSpacingTests: XCTestCase {
+    func testCarriedCellsNeverOverlapOnAnyCorner() {
+        let track = BorderTrack(width: 1800, height: 1169)
+        let rings = (0..<4).map { index in
+            let snapshot = ProviderSnapshot(id: "fixture-\(index)", displayName: "Provider", glyph: .claude,
+                                            fidelity: .official, status: .ok, windows: [])
+            return PassageRing(id: snapshot.id, cell: ProviderCell(snapshot: snapshot),
+                               offset: CGFloat(index) * 60 - 90)
+        }
+        for corner in BorderTrack.Corner.allCases {
+            for offset in stride(from: -130.0, through: 130.0, by: 2.0) {
+                let passage = CornerPassageView(track: track, corner: corner, before: 150 - offset, after: 150 + offset,
+                                                depth: 70, bleed: 2, cornerRadius: 10, flare: 12,
+                                                place: track.position(of: corner) + offset,
+                                                rings: rings, ringInset: 35)
+                let layouts = passage.ringLayouts()
+                let boxes = layouts.map { item in
+                    CGRect(x: item.centre.x - NotchLayout.ringDiameter * item.scale / 2,
+                           y: item.centre.y - NotchLayout.cellExtent * item.scale / 2,
+                           width: NotchLayout.ringDiameter * item.scale,
+                           height: NotchLayout.cellExtent * item.scale)
+                }
+                for i in 0..<(boxes.count - 1) {
+                    for j in (i + 1)..<boxes.count {
+                        XCTAssertFalse(boxes[i].intersects(boxes[j]), "Overlap at \(corner), \(offset)")
+                    }
+                }
+                XCTAssertTrue(layouts.allSatisfy { $0.scale == 1 }, "Carried rings keep their normal size")
+                let outline = passage.parts
+                for layout in layouts {
+                    let point = CGPoint(x: layout.centre.x + CornerPassageView.margin,
+                                        y: layout.centre.y + CornerPassageView.margin)
+                    XCTAssertTrue(outline.contains { $0.contains(point) },
+                                  "The outline must follow the carried cell at \(corner), \(offset)")
+                }
+            }
+        }
+    }
+}
+
 /// **At a corner, every movement of the pointer moves the notch round.**
 ///
 /// The screen's corner stops the pointer. Read from one edge only, moving on

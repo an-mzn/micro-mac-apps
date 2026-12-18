@@ -586,6 +586,28 @@ final class CursorGeometryTests: XCTestCase {
         }
     }
 
+    func testHorizontalEndLobesFitTheExistingRail() throws {
+        for edge in [NotchEdge.top, .bottom] {
+            let m = model(edge: edge)
+            m.snapshots.append(ProviderSnapshot(id: "fourth", displayName: "Provider", glyph: .claude,
+                                                fidelity: .official, status: .ok, windows: []))
+            m.compactAIHover = true
+            m.surfaceStyle = .solid
+            let g = geometry(m)
+            let rail = m.notchShape(for: m.cellWing).railMetrics(
+                depth: m.cellWing.depth, length: m.cellWing.length / m.sizeScale)
+            let leading = m.cellWing.lead + rail.leading * m.sizeScale
+            let trailing = m.cellWing.lead + m.cellWing.length - rail.trailing * m.sizeScale
+            for index in m.snapshots.indices {
+                let card = try XCTUnwrap(g.compactHoverRect(index: index))
+                XCTAssertGreaterThanOrEqual(card.minX, leading - 0.01)
+                XCTAssertLessThanOrEqual(card.maxX, trailing + 0.01)
+                let ring = m.ringAlong(index: index, in: m.cellWing)
+                XCTAssertTrue((card.minX...card.maxX).contains(ring))
+            }
+        }
+    }
+
     func testEndLobesAlignWithTheOuterBodyEdges() throws {
         let m = model()
         m.compactAIHover = true

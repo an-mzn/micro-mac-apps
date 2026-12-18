@@ -199,7 +199,21 @@ final class CursorGeometry {
                 ? (NotchLayout.cellExtent - NotchLayout.ringDiameter) * model.sizeScale / 2 : 0
             centre = ringAlong(index: index) + readingOffset
         }
-        let visibleCentre = model.cardAlong(centredOn: centre, length: along)
+        // A horizontal card that fits within the rail can move inward at
+        // either end. This keeps the rail itself fixed instead of elongating
+        // the whole bottom or top notch to contain a card.
+        let alignedCentre: CGFloat
+        if !model.edge.isVertical, !model.mergesWithCutout {
+            let scale = max(model.sizeScale, 0.0001)
+            let rail = model.notchShape(for: cellWing).railMetrics(
+                depth: cellWing.depth, length: cellWing.length / scale)
+            let minimum = cellWing.lead + rail.leading * scale + along / 2
+            let maximum = cellWing.lead + cellWing.length - rail.trailing * scale - along / 2
+            alignedCentre = minimum <= maximum ? min(max(centre, minimum), maximum) : centre
+        } else {
+            alignedCentre = centre
+        }
+        let visibleCentre = model.cardAlong(centredOn: alignedCentre, length: along)
         return placement.rect(along: visibleCentre - along / 2,
                               across: model.notchDrawnDepth + model.edgeGap - 8,
                               length: along, depth: depth)

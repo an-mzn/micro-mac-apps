@@ -600,21 +600,25 @@ struct NotchRootView: View {
         var lead = wing.lead
         var end = wing.lead + wing.length
         if !model.edge.isVertical, showingCard, let card {
-            let shoulderRoom = card.width * 0.26 + model.flare * scale
-            lead = min(lead, card.minX - shoulderRoom)
-            end = max(end, card.maxX + shoulderRoom)
+            let rail = model.notchShape(for: wing).railMetrics(depth: wing.depth, length: wing.length / scale)
+            let usable = wing.length - (rail.leading + rail.trailing) * scale
+            // Only an unusually wide card needs more rail than the current
+            // provider stack offers. Ordinary end lobes share its end curve.
+            if card.width > usable {
+                lead = min(lead, card.minX - rail.leading * scale)
+                end = max(end, card.maxX + rail.trailing * scale)
+            }
         }
         let body = place.rect(along: lead, across: -Self.bezelBleed,
                               length: end - lead, depth: wing.depth * scale)
         var shape = model.notchShape(for: wing)
-        if model.edge.isVertical {
-            shape.bezelJoinRadius = CompactAIHoverCard.bezelJoinRadius
-        }
+        shape.bezelJoinRadius = CompactAIHoverCard.bezelJoinRadius
         if let card {
             let centre = CGPoint(x: card.midX, y: card.midY)
             shape.hoverCentre = (place.along(of: centre) - lead) / scale
             shape.hoverFullSpan = (model.edge.isVertical ? card.height : card.width) / scale
-            if model.edge.isVertical { shape.hoverCornerSpan = CompactAIHoverCard.contourCornerSpan / scale }
+            shape.hoverCornerSpan = (model.edge.isVertical
+                                     ? CompactAIHoverCard.contourCornerSpan : CompactAIHoverCard.size.width) / scale
             if model.isExpanded, let index = model.hoveredIndex,
                !model.showsDetailedHover(at: index),
                model.updatePrompt == nil, model.activeResetAlert == nil {
