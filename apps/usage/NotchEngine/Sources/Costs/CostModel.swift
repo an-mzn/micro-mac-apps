@@ -105,6 +105,7 @@ final class CostModel: ObservableObject {
     /// transcripts; Codex brings its own from the server.
     @Published private(set) var tokenUsage: CodexTokenUsage?
     @Published private(set) var waterCalibration: WaterQueryCalibration?
+    @Published private(set) var lifetimeDailySamples: [String: CompactSpendBreakdown] = [:]
     @Published private(set) var state: State = .unavailable
     /// False for plans with no rolling limits (credit-based seats): the session
     /// and week views need limit samples, so only month and all-time apply.
@@ -306,6 +307,19 @@ final class CostModel: ObservableObject {
             let done = fresh.presentable()
             let usage = store.tokenUsage()
             let water = account.provider == "codex" && account.billing == .subscription ? store.waterQueryCalibration() : nil
+            var dailySamples: [String: CompactSpendBreakdown] = [:]
+            if account.provider == "codex" && account.billing == .subscription {
+                let calendar = Calendar.current
+                let today = calendar.startOfDay(for: Date())
+                let usdPricer = Pricer(prices: pricer.prices, rate: 1)
+                for offset in 1...30 {
+                    guard let start = calendar.date(byAdding: .day, value: -offset, to: today),
+                          let end = calendar.date(byAdding: .day, value: 1, to: start) else { continue }
+                    let key = CodexTokenUsage.dayKey(for: start, calendar: calendar)
+                    dailySamples[key] = store.compactSpendBreakdown(from: Int(start.timeIntervalSince1970),
+                        to: Int(end.timeIntervalSince1970) - 1, pricer: usdPricer)
+                }
+            }
             await MainActor.run {
                 guard self.reloadGeneration == generation else { return }
                 self.rowsPeriod = period
@@ -313,6 +327,7 @@ final class CostModel: ObservableObject {
                 self.state = done.isEmpty ? .waiting : .ready
                 if self.tokenUsage != usage { self.tokenUsage = usage }
                 if self.waterCalibration != water { self.waterCalibration = water }
+                if self.lifetimeDailySamples != dailySamples { self.lifetimeDailySamples = dailySamples }
             }
         }
     }
@@ -406,6 +421,7 @@ enum CostModels {
         subs[accountID] = [
             m.$compactEstimate.dropFirst().sink { _ in anyChange.send() },
             m.$waterCalibration.dropFirst().sink { _ in anyChange.send() },
+            m.$lifetimeDailySamples.dropFirst().sink { _ in anyChange.send() },
             m.$rows.dropFirst().sink { _ in anyChange.send() },
             m.$isExpanded.dropFirst().sink { _ in anyChange.send() },
         ]

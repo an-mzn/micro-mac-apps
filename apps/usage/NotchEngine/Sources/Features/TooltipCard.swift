@@ -960,7 +960,7 @@ private struct CodexMetricList: View {
             }
         }
         .frame(height: NotchLayout.codexMetricHeight
-               + (metrics.count > 5 ? NotchLayout.codexWaterMetricHeight : 0))
+               + CGFloat(max(0, metrics.count - 5)) * NotchLayout.codexWaterMetricHeight)
     }
 }
 
@@ -1093,6 +1093,10 @@ private struct CodexUsageSection: View {
                         label: L10n.t("Lifetime tokens"))
         ]
         if showsLifetimeWater {
+            result.append(CodexMetric(id: "lifetime-spend",
+                                      value: usage.estimatedLifetimeSpendUSD.map(MoneyFormat.usd) ?? "—",
+                                      label: L10n.t("Lifetime estimated spend"),
+                                      explanation: L10n.t("Estimated API-equivalent value using current model prices and matching days where this account’s local token counts closely agree with its server-reported counts. Historical model usage and prices may differ. This is not your subscription bill.")))
             result.append(CodexMetric(id: "water", value: WaterQueryCalibration.formatWaterAndEnergy(usage.estimatedOnsiteWaterLitres),
                                       label: L10n.t("Lifetime water / energy"),
                                       explanation: L10n.t("Estimated onsite water and total inference electricity, based on local root turns per token (using other Codex accounts if needed) and OpenAI’s means of 0.97 mL and 2.9 Wh per query (Inference Water and Energy Use, December 2026). Indirect water and training are excluded.")))

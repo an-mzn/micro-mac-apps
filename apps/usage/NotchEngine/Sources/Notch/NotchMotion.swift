@@ -24,6 +24,7 @@ enum NotchMotion {
     static let unfold = Animation.spring(response: 0.62, dampingFraction: 0.72)
     /// The edge outline and the rings follow the same opening spring.
     static let edgeOpen = Animation.spring(response: 0.34, dampingFraction: 0.86)
+    static let edgeClose = Animation.spring(response: 0.29, dampingFraction: 0.86)
 
     static func edgeRingLag(index: Int, count: Int) -> CGFloat {
         let middle = CGFloat(max(0, count - 1)) / 2
@@ -70,7 +71,7 @@ enum NotchMotion {
 
     /// Retract the lobe into the still-open notch in one continuous motion.
     /// Avoid a spring crossing zero and briefly reintroducing the contour.
-    static let compactRetractionDuration: TimeInterval = 0.25
+    static let compactRetractionDuration: TimeInterval = 0.16
     static let compactRetract = Animation.timingCurve(0.22, 0.12, 0.30, 1,
                                                      duration: compactRetractionDuration)
 

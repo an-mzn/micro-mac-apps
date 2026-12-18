@@ -525,7 +525,7 @@ enum NotchLayout {
 
         if hasTokenUsage {
             height += codexUsageTop + hairline + blockSpacing
-                + codexMetricTop + codexMetricHeight + (hasLifetimeWater ? codexWaterMetricHeight : 0) + codexMetricBottom
+                + codexMetricTop + codexMetricHeight + (hasLifetimeWater ? 2 * codexWaterMetricHeight : 0) + codexMetricBottom
                 + hairline
                 + 2 * bodyLine
                 + codexUsageRowGap

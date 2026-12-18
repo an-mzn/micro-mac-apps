@@ -73,6 +73,7 @@ struct CodexTokenUsage: Codable, Equatable, Sendable {
     let summary: Summary?
     let dailyUsageBuckets: [DailyBucket]
     var estimatedOnsiteWaterLitres: Double? = nil
+    var estimatedLifetimeSpendUSD: Double? = nil
 
     init(summary: Summary? = nil,
          dailyUsageBuckets: [DailyBucket] = []) {

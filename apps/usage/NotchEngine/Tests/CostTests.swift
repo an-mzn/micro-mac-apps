@@ -70,7 +70,7 @@ final class CostTests: XCTestCase {
         XCTAssertEqual(WaterQueryCalibration.formatWaterAndEnergy(nil), "—")
         let base = NotchLayout.cardHeight(windowCount: 2, hasTokenUsage: true)
         let water = NotchLayout.cardHeight(windowCount: 2, hasTokenUsage: true, hasLifetimeWater: true)
-        XCTAssertEqual(water - base, NotchLayout.codexWaterMetricHeight, accuracy: 0.001)
+        XCTAssertEqual(water - base, 2 * NotchLayout.codexWaterMetricHeight, accuracy: 0.001)
     }
 
     func testLifetimeWaterUsesPooledCodexSamplesWhenAccountHistoryIsSparse() throws {

@@ -60,6 +60,24 @@ enum Costs {
                         $0.account.provider == "codex" && $0.account.billing == .subscription
                     }.compactMap(\.waterCalibration)
                 )
+            // Match complete days from the same account. The profile does not
+            // document its token accounting, so use days where local and server
+            // totals agree closely before calibrating dollars per profile token.
+            let daily = model?.lifetimeDailySamples ?? [:]
+            let matched = usage.dailyUsageBuckets.compactMap { bucket -> (Double, Int)? in
+                guard bucket.tokens > 0, let sample = daily[bucket.startDate],
+                      let cost = sample.reliableSpend else { return nil }
+                let ratio = Double(sample.totalTokens) / Double(bucket.tokens)
+                guard ratio >= 0.85, ratio <= 1.15 else { return nil }
+                return (cost, bucket.tokens)
+            }
+            let matchedTokens = matched.reduce(0) { $0 + $1.1 }
+            let matchedCost = matched.reduce(0.0) { $0 + $1.0 }
+            if let lifetimeTokens, lifetimeTokens >= 0,
+               matched.count >= 2, matchedTokens > 0 {
+                let estimate = Double(lifetimeTokens) * matchedCost / Double(matchedTokens)
+                usage.estimatedLifetimeSpendUSD = estimate.isFinite ? estimate : nil
+            }
             snapshot.tokenUsage = usage
         }
         return snapshot
