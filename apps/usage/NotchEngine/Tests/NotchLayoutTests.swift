@@ -285,6 +285,16 @@ final class FoldedNotchTests: XCTestCase {
         XCTAssertEqual(SideNotchShape.concealedFoldBounds(folded, openDepth: openDepth), folded)
     }
 
+    func testConcealedContourCurvesTowardsTheBezel() {
+        let bounds = CGRect(x: 0, y: 0, width: 35, height: 190)
+        let centre = CGPoint(x: 0, y: bounds.midY)
+        let shoulder = CGPoint(x: 0, y: bounds.height / 4)
+        let bezel = CGPoint(x: bounds.maxX, y: shoulder.y)
+        XCTAssertEqual(SideNotchShape.concealedFoldPoint(centre, in: bounds, openDepth: 70), centre)
+        XCTAssertGreaterThan(SideNotchShape.concealedFoldPoint(shoulder, in: bounds, openDepth: 70).x, 10)
+        XCTAssertEqual(SideNotchShape.concealedFoldPoint(bezel, in: bounds, openDepth: 70), bezel)
+    }
+
     func testFoldedIsFarSmallerThanOpen() {
         let m = model(cells: 3)
         m.isExpanded = false
