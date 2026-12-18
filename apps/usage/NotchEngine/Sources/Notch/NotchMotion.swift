@@ -24,8 +24,6 @@ enum NotchMotion {
     static let unfold = Animation.spring(response: 0.62, dampingFraction: 0.72)
     /// The edge outline and the rings follow the same opening spring.
     static let edgeOpen = Animation.spring(response: 0.34, dampingFraction: 0.86)
-    /// A quick, damped return, without a lingering sliver on the bezel.
-    static let edgeClose = Animation.spring(response: 0.40, dampingFraction: 0.88)
 
     static func edgeRingLag(index: Int, count: Int) -> CGFloat {
         let middle = CGFloat(max(0, count - 1)) / 2
@@ -72,7 +70,7 @@ enum NotchMotion {
 
     /// Retract the lobe into the still-open notch in one continuous motion.
     /// Avoid a spring crossing zero and briefly reintroducing the contour.
-    static let compactRetractionDuration: TimeInterval = 0.21
+    static let compactRetractionDuration: TimeInterval = 0.25
     static let compactRetract = Animation.timingCurve(0.22, 0.12, 0.30, 1,
                                                      duration: compactRetractionDuration)
 
@@ -196,13 +194,15 @@ struct RollingPrice: View {
         let target: Double
         let started: Date
         var duration: TimeInterval = 0.60
+        var immediateRoll = false
 
         var ends: Date { started.addingTimeInterval(duration) }
         var direction: Double { target >= start ? 1 : -1 }
 
         func position(at date: Date) -> Double {
             let progress = min(1, max(0, date.timeIntervalSince(started) / duration))
-            return start + (target - start) * Self.ease(progress)
+            let eased = immediateRoll ? 1 - pow(1 - progress, 2) : Self.ease(progress)
+            return start + (target - start) * eased
         }
 
         // Solve x(t) for cubic-bezier(.65, 0, .25, 1). The corresponding
@@ -340,11 +340,13 @@ struct RollingPrice: View {
     private func revealPrice() {
         guard !reduceMotion, amount != nil, reels.isEmpty,
               visibleColumns.contains(where: { ($0.digit ?? 0) != 0 }) else { return }
-        let now = Date().addingTimeInterval(0.12)
+        let now = Date()
         for (ordinal, column) in visibleColumns.reversed().filter({ $0.digit != nil }).enumerated() {
             guard let digit = column.digit else { continue }
-            let started = now.addingTimeInterval(Double(min(ordinal, 8)) * 0.03)
-            reels[column.id] = Motion(start: Double(digit - 4), target: Double(digit), started: started)
+            let offset = Double(min(ordinal, 8)) * 0.025
+            reels[column.id] = Motion(start: Double(digit) - 9.5 - Double(ordinal % 3) * 1.3,
+                                      target: Double(digit), started: now.addingTimeInterval(-offset),
+                                      duration: 0.60 + Double(min(ordinal, 8)) * 0.07, immediateRoll: true)
         }
         finish = reels.values.map(\.ends).max()
     }

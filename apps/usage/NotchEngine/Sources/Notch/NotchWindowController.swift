@@ -1778,7 +1778,7 @@ final class NotchWindowController {
                     self.foldWork = nil
                     return
                 }
-                withAnimation(self.model.concealsWhenFolded ? NotchMotion.edgeClose : NotchMotion.unfold) {
+                withAnimation(NotchMotion.unfold) {
                     self.model.isExpanded = false
                     self.model.hoveredIndex = nil
                 }

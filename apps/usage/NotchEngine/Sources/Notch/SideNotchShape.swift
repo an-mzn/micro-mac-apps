@@ -208,86 +208,6 @@ struct SideNotchShape: Shape {
     typealias DipData = AnimatablePair<AnimatablePair<CGFloat, CGFloat>,
                                        AnimatablePair<AnimatablePair<CGFloat, CGFloat>,
                                                       AnimatablePair<CGFloat, CGFloat>>>
-    /// The open depth of a free notch when it is folding into the bezel.
-    /// Only used during full concealed retraction; hover lobes and dragging
-    /// continue to use the ordinary outline.
-    var concealedFoldDepth: CGFloat? = nil
-
-    static func concealedFoldBounds(_ bounds: CGRect, openDepth: CGFloat) -> CGRect {
-        guard openDepth > 0, bounds.width > 0, bounds.height > 0 else { return bounds }
-        let progress = min(1, max(0, bounds.width / openDepth))
-        guard progress > 0, progress < 1 else { return bounds }
-        let excess = max(0, bounds.height - NotchLayout.pillHeight)
-        // Contract the long axis ahead of the depth, then let the rounded
-        // remainder flow into the bezel rather than thinning to a rigid rail.
-        let inset = excess * 0.20 * sin(.pi * progress)
-        return bounds.insetBy(dx: 0, dy: inset)
-    }
-
-    /// Depth is drawn towards the middle as the notch retreats. Every point
-    /// moves towards the bezel by a different amount, so the long straight
-    /// face turns into a single rounded wave instead of a thinner rectangle.
-    static func concealedFoldPoint(_ point: CGPoint, in bounds: CGRect,
-                                   openDepth: CGFloat) -> CGPoint {
-        guard openDepth > 0, bounds.width > 0, bounds.height > 0 else { return point }
-        let progress = min(1, bounds.width / openDepth)
-        let fraction = min(1, abs(point.y - bounds.midY) / (bounds.height / 2))
-        let strength = 1 - progress * progress
-        let wave = cos(fraction * .pi / 2)
-        let depthScale = 1 - strength * (1 - wave * wave)
-        return CGPoint(x: bounds.maxX - (bounds.maxX - point.x) * depthScale, y: point.y)
-    }
-
-    private func warpedPath(_ original: Path, warp: (CGPoint) -> CGPoint) -> Path {
-        var result = Path()
-        var cursor = CGPoint.zero
-        var first = CGPoint.zero
-        func append(_ destination: CGPoint, controls: [CGPoint] = []) {
-            let origin = cursor
-            let points = [origin] + controls + [destination]
-            let length = zip(points, points.dropFirst()).reduce(CGFloat.zero) {
-                $0 + hypot($1.0.x - $1.1.x, $1.0.y - $1.1.y)
-            }
-            let steps = max(1, Int(ceil(length / 0.75)))
-            for step in 1...steps {
-                let t = CGFloat(step) / CGFloat(steps)
-                let v = 1 - t
-                let point: CGPoint
-                if controls.count == 2 {
-                    point = CGPoint(
-                        x: v*v*v*origin.x + 3*v*v*t*controls[0].x + 3*v*t*t*controls[1].x + t*t*t*destination.x,
-                        y: v*v*v*origin.y + 3*v*v*t*controls[0].y + 3*v*t*t*controls[1].y + t*t*t*destination.y)
-                } else if let c = controls.first {
-                    point = CGPoint(x: v*v*origin.x + 2*v*t*c.x + t*t*destination.x,
-                                    y: v*v*origin.y + 2*v*t*c.y + t*t*destination.y)
-                } else {
-                    point = CGPoint(x: v*origin.x + t*destination.x,
-                                    y: v*origin.y + t*destination.y)
-                }
-                result.addLine(to: warp(point))
-            }
-            cursor = destination
-        }
-        original.forEach { element in
-            switch element {
-            case .move(to: let point):
-                first = point
-                cursor = point
-                result.move(to: warp(point))
-            case .line(to: let point):
-                append(point)
-            case .quadCurve(to: let point, control: let control):
-                append(point, controls: [control])
-            case .curve(to: let point, control1: let first, control2: let second):
-                append(point, controls: [first, second])
-            case .closeSubpath:
-                append(first)
-                result.closeSubpath()
-            }
-        }
-        return result
-    }
-
     var hoverCentre: CGFloat = 0
     var hoverSpan: CGFloat = 0
     var hoverDepth: CGFloat = 0
@@ -346,22 +266,11 @@ struct SideNotchShape: Shape {
         // rect turned on its side. The bezel is at `maxX`.
         let depth = edge.isVertical ? rect.width : rect.height
         let length = edge.isVertical ? rect.height : rect.width
-        let fullBounds = CGRect(x: 0, y: 0, width: depth, height: length)
-        let canonicalBounds = concealedFoldDepth.map {
-            Self.concealedFoldBounds(fullBounds, openDepth: $0)
-        } ?? fullBounds
+        let canonicalBounds = CGRect(x: 0, y: 0, width: depth, height: length)
         let original = canonicalPath(in: canonicalBounds,
                                      flare: filletRadius ?? curlRadius,
                                      flareDepth: filletDepth)
-        let hovered = deformedHoverPath(original, in: canonicalBounds)
-        let canonical: Path
-        if let openDepth = concealedFoldDepth, depth > 0, depth < openDepth {
-            canonical = warpedPath(hovered) { point in
-                Self.concealedFoldPoint(point, in: canonicalBounds, openDepth: openDepth)
-            }
-        } else {
-            canonical = hovered
-        }
+        let canonical = deformedHoverPath(original, in: canonicalBounds)
 
         // **The copy on the left of the hole is this shape reflected**, and it
         // is reflected here, in the path, rather than by the view.
@@ -1154,7 +1063,52 @@ struct SideNotchShape: Shape {
             return result
         }
 
-        let result = warpedPath(original, warp: warp)
+        var result = Path()
+        var cursor = CGPoint.zero
+        var first = CGPoint.zero
+        func append(_ destination: CGPoint, controls: [CGPoint] = []) {
+            let origin = cursor
+            let points = [origin] + controls + [destination]
+            let length = zip(points, points.dropFirst()).reduce(CGFloat.zero) {
+                $0 + hypot($1.0.x - $1.1.x, $1.0.y - $1.1.y)
+            }
+            let steps = max(1, Int(ceil(length / 0.75)))
+            for step in 1...steps {
+                let t = CGFloat(step) / CGFloat(steps)
+                let v = 1 - t
+                let point: CGPoint
+                if controls.count == 2 {
+                    point = CGPoint(
+                        x: v*v*v*origin.x + 3*v*v*t*controls[0].x + 3*v*t*t*controls[1].x + t*t*t*destination.x,
+                        y: v*v*v*origin.y + 3*v*v*t*controls[0].y + 3*v*t*t*controls[1].y + t*t*t*destination.y)
+                } else if let c = controls.first {
+                    point = CGPoint(x: v*v*origin.x + 2*v*t*c.x + t*t*destination.x,
+                                    y: v*v*origin.y + 2*v*t*c.y + t*t*destination.y)
+                } else {
+                    point = CGPoint(x: v*origin.x + t*destination.x,
+                                    y: v*origin.y + t*destination.y)
+                }
+                result.addLine(to: warp(point))
+            }
+            cursor = destination
+        }
+        original.forEach { element in
+            switch element {
+            case .move(to: let point):
+                first = point
+                cursor = point
+                result.move(to: warp(point))
+            case .line(to: let point):
+                append(point)
+            case .quadCurve(to: let point, control: let control):
+                append(point, controls: [control])
+            case .curve(to: let point, control1: let first, control2: let second):
+                append(point, controls: [first, second])
+            case .closeSubpath:
+                append(first)
+                result.closeSubpath()
+            }
+        }
         // While the lobe is fully open, preserve the exact outer nose as
         // the attachment deforms near either end of the rail. Blending the
         // two warped paths changed the radius mid-travel. Only the joining
