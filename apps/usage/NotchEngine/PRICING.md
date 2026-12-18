@@ -17,7 +17,7 @@ Unpriced models, unavailable data and ambiguous billing scopes suppress estimate
 | [Claude](https://platform.claude.com/docs/en/about-claude/pricing) | Recorded model, input, output and cache usage; official standard and long-context rates, short cache-write rate where TTL is unrecorded. |
 | [Antigravity](https://antigravity.google/docs/plans/) | Separate Gemini and third-party quota windows. Use completed locally recorded calls in the same profile's brain directory; API-key stores are excluded. Public API equivalents use the named model's rate. |
 | [Gemini API](https://ai.google.dev/gemini-api/docs/pricing) | Recorded per-model input/output/cache tokens from Gemini CLI (API-key mode), OpenCode and Antigravity CLI, plus Hermes recorded monetary amounts when available. A total without an adequate breakdown leaves monetary usage unavailable. |
-| [Cursor](https://cursor.com/en-US/pricing) | USD-cent billing buckets with explicit ceilings; Auto quota percentages have no demonstrated exchange rate. |
+| [Cursor](https://cursor.com/en-US/pricing) | USD-cent billing buckets with explicit ceilings and reported included/bonus spend when supplied; Auto quota percentages have no demonstrated exchange rate. |
 | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/) | Provider-reported spend and balance, with currency conversion. API-key balance-only response leaves spend unavailable. Peak/off-peak charges are already reflected in billed spend. |
 | [Apify](https://docs.apify.com/account/billing) | Provider reports cycle usage and optionally a USD ceiling. |
 | [Devin](https://cognition.com/blog/new-self-serve-plans-for-devin) | Extra USD balance; included plan usage is a quota. |
@@ -30,7 +30,7 @@ Unpriced models, unavailable data and ambiguous billing scopes suppress estimate
 | [GitHub Copilot](https://docs.github.com/en/billing/concepts/product-billing/github-copilot-billing) | Explicit AI credits at the published unit price. Legacy premium requests are separate. |
 | [Ollama Cloud](https://ollama.com/pricing) | Reported USD usage when available; quota percentages remain native. |
 | [Command Code](https://commandcode.ai/docs/resources/usage-limits) | Subscription usage values are provider-specific credit units. |
-| [OpenCode Go](https://opencode.ai/docs/go/) | Rolling/weekly/monthly percentages, with no monetary cap reported. |
+| [OpenCode Go](https://opencode.ai/docs/console/go) | Go-scoped recorded local call costs, or complete token breakdowns at the public Go model endpoint’s prices. Remaining allowance uses the matching cycle’s reported consumption fraction. Variable prices without recorded costs are omitted. |
 | [Kimi](https://www.kimi.com/resources/kimi-k2-7-code-pricing) | Subscription usage and credits, distinct from per-token API pricing. |
 | [GLM / Z.ai](https://docs.z.ai/) | Quota/credit pools with plan-dependent terms. |
 | [Qwen / Qianwen](https://help.aliyun.com/en/model-studio/coding-plan) | Subscription request quotas; Model Studio API rates are separate. |

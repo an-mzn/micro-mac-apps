@@ -29,6 +29,9 @@ actor OpenCodeProvider: UsageProvider {
 
     private let session: URLSession
     private let archive: UsageArchive
+    private let costDatabase: URL
+    private var costRates: [String: OpenCodeGoCost.Rate] = [:]
+    private var nextPriceRefresh = Date.distantPast
     /// Every sign-in OpenCode has on file, best first — see
     /// `OpenCodeCredentials.candidates`. Injected so a test can hand the
     /// provider a dead key beside a live sign-in without a database.
@@ -44,11 +47,13 @@ actor OpenCodeProvider: UsageProvider {
     private var lastGoodCredential: OpenCodeCredentials.Credential.Identity?
 
     init(session: URLSession = .shared, archive: UsageArchive = UsageArchive(),
+         costDatabase: URL = OpenCodeGeminiUsage.database,
          credentials: @escaping @Sendable () -> [OpenCodeCredentials.Credential]
             = { OpenCodeCredentials.candidates() }) {
         self.session = session
         self.archive = archive
         self.credentials = credentials
+        self.costDatabase = costDatabase
         self.retryNoEarlierThan = archive.loadBackoffUntil(providerID: id)
     }
 
@@ -94,7 +99,23 @@ actor OpenCodeProvider: UsageProvider {
             guard let text = String(data: data, encoding: .utf8) else {
                 throw UsageProviderError.badResponse(status: 0)
             }
-            let read = try OpenCodeUsage.windows(fromJSON: text)
+            var read = try OpenCodeUsage.windows(fromJSON: text)
+            if FileManager.default.fileExists(atPath: costDatabase.path) {
+                if Date() >= nextPriceRefresh {
+                    nextPriceRefresh = Date().addingTimeInterval(3600)
+                    var request = URLRequest(url: OpenCodeGoCost.endpoint)
+                    request.timeoutInterval = 10
+                    if let (data, response) = try? await URLSession.shared.data(for: request),
+                       (response as? HTTPURLResponse)?.statusCode == 200 {
+                        let rates = OpenCodeGoCost.rates(from: data)
+                        if !rates.isEmpty {
+                            costRates = rates
+                            nextPriceRefresh = Date().addingTimeInterval(86400)
+                        }
+                    }
+                }
+                read = OpenCodeGoCost.readings(windows: read, database: costDatabase, rates: costRates)
+            }
 
             consecutiveRateLimits = 0
             retryNoEarlierThan = nil

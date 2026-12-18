@@ -1,5 +1,6 @@
 import XCTest
 import SQLite3
+import SQLite3
 @testable import Codenotch
 
 /// The Go plan windows, pinned to the live response (secret redacted) — the
@@ -12,6 +13,33 @@ final class OpenCodeUsageTests: XCTestCase {
     "weekly":{"status":"ok","percent":0,"resetsAt":"2026-09-07T00:00:00.611Z"},\
     "monthly":{"status":"ok","percent":0,"resetsAt":"2026-10-03T13:09:45.611Z"}}}
     """
+
+    func testGoMoneyUsesRecordedCallsAndProviderPricingOnly() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("opencode.db")
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let timestamp = Int(now.timeIntervalSince1970 * 1000)
+        let sql = """
+        CREATE TABLE message (time_created INTEGER, data TEXT);
+        INSERT INTO message VALUES (\(timestamp - 1000), '{"role":"assistant","providerID":"opencode-go","modelID":"model-a","cost":2,"tokens":{"input":1000000,"output":0}}');
+        INSERT INTO message VALUES (\(timestamp - 2000), '{"role":"assistant","providerID":"opencode-go","modelID":"model-a","cost":0,"tokens":{"input":1000000,"output":0}}');
+        INSERT INTO message VALUES (\(timestamp - 3000), '{"role":"assistant","providerID":"google","modelID":"model-a","cost":99,"tokens":{"input":1000000,"output":0}}');
+        """
+        XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let data = Data(#"{"data":[{"id":"model-a","cost":{"text":{"input":{"price":3},"output":{"price":10}}}},{"id":"variable","cost":{"text":{"input":{"price":3},"output":{"price":10}},"multipliers":[{}]}}]}"#.utf8)
+        let rates = OpenCodeGoCost.rates(from: data)
+        XCTAssertEqual(rates.count, 1)
+        let window = LimitWindow(id: "rolling", label: "5h", usedFraction: 0.25, resetsAt: now.addingTimeInterval(3600), duration: 18000)
+        let result = OpenCodeGoCost.readings(windows: [window], database: url, rates: rates, now: now)[0]
+        XCTAssertEqual(result.monetary?.spent, 5)
+        XCTAssertEqual(result.monetary?.remaining, 15)
+        XCTAssertNil(OpenCodeGoCost.readings(windows: [window], database: url, rates: [:], now: now)[0].monetary)
+    }
 
     func testReadsAllThreeWindows() throws {
         let w = try OpenCodeUsage.windows(fromJSON: payload)

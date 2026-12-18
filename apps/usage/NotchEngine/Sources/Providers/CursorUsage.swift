@@ -76,7 +76,10 @@ enum CursorUsage {
                                        usedFraction: models, resetsAt: resetsAt,
                                        duration: duration))
         }
-        let apiMoney = spendWindow(plan, id: "api", label: L10n.t("API usage"), resetsAt: resetsAt, duration: duration)?.monetary
+        let breakdown = plan["breakdown"] as? [String: Any]
+        let total = (breakdown?["total"] as? NSNumber)?.doubleValue
+        let reported = total.flatMap { $0.isFinite && $0 >= 0 ? UsageMonetaryReading(spent: $0 / 100) : nil }
+        let apiMoney = spendWindow(plan, id: "api", label: L10n.t("API usage"), resetsAt: resetsAt, duration: duration)?.monetary ?? reported
         if let api = percent(plan["apiPercentUsed"]), api > 0 || apiMoney != nil {
             windows.append(LimitWindow(id: "api", label: L10n.t("API usage"),
                                        usedFraction: api, monetary: apiMoney, resetsAt: resetsAt,

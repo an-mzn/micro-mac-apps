@@ -24,6 +24,13 @@ final class CursorUsageTests: XCTestCase {
         try CursorUsage.windows(fromJSON: json)
     }
 
+    func testBonusSpendIsAvailableWithoutAnInventedCap() throws {
+        let json = #"{"individualUsage":{"plan":{"autoPercentUsed":0,"apiPercentUsed":19,"breakdown":{"included":0,"bonus":19,"total":19}}}}"#
+        let window = try XCTUnwrap(CursorUsage.windows(fromJSON: json).first { $0.id == "api" })
+        XCTAssertEqual(window.monetary?.spent, 0.19)
+        XCTAssertNil(window.monetary?.remaining)
+    }
+
     func testReadsTheAutoBar() throws {
         let w = try windows(recorded)
         XCTAssertEqual(w[0].id, "auto")

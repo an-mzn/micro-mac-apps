@@ -51,6 +51,7 @@
 		18190C25B9BDDBBA19172DA3 /* LMStudioLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31BE7DD717300A8BD7391CB /* LMStudioLink.swift */; };
 		199895D25280E66EA88832FF /* StatusItemSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 190F05A7F5C62E7B1576CB86 /* StatusItemSummaryTests.swift */; };
 		19B91008C6CAA0F6174E4C9E /* KreaCLI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F62387B5EC1791825296357 /* KreaCLI.swift */; };
+		1A3D2CC6C55E98827086A032 /* OpenCodeGoCost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D6BF04290659A36B56FB921 /* OpenCodeGoCost.swift */; };
 		1B2AEB927D99C7DF529179ED /* SettingsQuitButtonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EA7A0C3BD919E9C6C5BD833 /* SettingsQuitButtonTests.swift */; };
 		1B57404403FE205DBF671983 /* ClaudeLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = BACEAA209215A534D98198C2 /* ClaudeLiveActivity.swift */; };
 		1B80C72E0375EF2070D8691E /* KiloCredentials.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BE46CED1F7CBE0855CB2A5F /* KiloCredentials.swift */; };
@@ -623,6 +624,7 @@
 		2BA1F69BF01C92F4B93E49BF /* AgentSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSession.swift; sourceTree = "<group>"; };
 		2BCB906A996F620D2192E877 /* UpdateCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateCard.swift; sourceTree = "<group>"; };
 		2D6A3B4823741720283CE458 /* CommandCodeUsageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandCodeUsageTests.swift; sourceTree = "<group>"; };
+		2D6BF04290659A36B56FB921 /* OpenCodeGoCost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeGoCost.swift; sourceTree = "<group>"; };
 		2EE193F11BE78B93025E7398 /* CodexRemoteProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexRemoteProvider.swift; sourceTree = "<group>"; };
 		2F2A29E40DA111904A96E305 /* CursorSafeStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CursorSafeStorage.swift; sourceTree = "<group>"; };
 		2FB64090323F48D574190898 /* OllamaThinkingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OllamaThinkingTests.swift; sourceTree = "<group>"; };
@@ -1539,6 +1541,7 @@
 				86F148B22BC39A5F8B8E3A73 /* OMLXUsage.swift */,
 				01FAFA12EA7EB92AF182BF58 /* OpenCodeCredentials.swift */,
 				F254DD014CF112FF8DDC0BBA /* OpenCodeGeminiUsage.swift */,
+				2D6BF04290659A36B56FB921 /* OpenCodeGoCost.swift */,
 				597D2AAE9D86C13981BB9489 /* OpenCodeProvider.swift */,
 				387BE47ADE4A6EC2197DB67D /* OpenCodeSchema.swift */,
 				8DC40DA10A24B39A2D804B11 /* OpenCodeUsage.swift */,
@@ -2136,6 +2139,7 @@
 				D48698351EB4BC9330651130 /* OpenCodeCredentials.swift in Sources */,
 				4437A922BCD4672F5E89136F /* OpenCodeGeminiActivity.swift in Sources */,
 				7F92D180888FDE1B4DD9FD1E /* OpenCodeGeminiUsage.swift in Sources */,
+				1A3D2CC6C55E98827086A032 /* OpenCodeGoCost.swift in Sources */,
 				89CAF9A6DD6F9494DD5EA7D9 /* OpenCodePluginInstaller.swift in Sources */,
 				E3CD39325A4495603E5B5DA0 /* OpenCodeProvider.swift in Sources */,
 				16C2FA447C45DDA3DBCE7DCF /* OpenCodeSchema.swift in Sources */,
