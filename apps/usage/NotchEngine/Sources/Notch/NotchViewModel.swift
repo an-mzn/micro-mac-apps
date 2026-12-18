@@ -984,6 +984,7 @@ final class NotchViewModel: ObservableObject {
     /// wallpaper anywhere else. Near but not joined, the notch is a notch.
     func notchShape(for wing: Wing) -> SideNotchShape {
         var shape = SideNotchShape(edge: edge)
+        if isConcealed, cutout == nil { shape.concealedFoldDepth = contentDepth }
         shape.cornerRadius = drawnCornerRadius
         // Every edge, not only the hardware one. `bezelBleed` pushes the shape
         // past the screen's edge on all four — see `NotchRootView` — so on all

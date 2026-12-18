@@ -272,6 +272,19 @@ final class FoldedNotchTests: XCTestCase {
         }
     }
 
+    func testConcealedFoldGathersTheContourBeforeRemovingItsDepth() {
+        let openDepth: CGFloat = 70
+        let open = CGRect(x: 0, y: 0, width: openDepth, height: 360)
+        let half = CGRect(x: 0, y: 0, width: openDepth / 2, height: 190)
+        let folded = CGRect(x: 0, y: 0, width: 0, height: NotchLayout.pillHeight)
+        XCTAssertEqual(SideNotchShape.concealedFoldBounds(open, openDepth: openDepth), open)
+        let gathered = SideNotchShape.concealedFoldBounds(half, openDepth: openDepth)
+        XCTAssertLessThan(gathered.height, half.height)
+        XCTAssertEqual(gathered.midY, half.midY, accuracy: 0.001)
+        XCTAssertEqual(gathered.maxX, half.maxX, accuracy: 0.001)
+        XCTAssertEqual(SideNotchShape.concealedFoldBounds(folded, openDepth: openDepth), folded)
+    }
+
     func testFoldedIsFarSmallerThanOpen() {
         let m = model(cells: 3)
         m.isExpanded = false

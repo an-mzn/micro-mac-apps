@@ -208,6 +208,22 @@ struct SideNotchShape: Shape {
     typealias DipData = AnimatablePair<AnimatablePair<CGFloat, CGFloat>,
                                        AnimatablePair<AnimatablePair<CGFloat, CGFloat>,
                                                       AnimatablePair<CGFloat, CGFloat>>>
+    /// The open depth of a free notch when it is folding into the bezel.
+    /// Only used during full concealed retraction; hover lobes and dragging
+    /// continue to use the ordinary outline.
+    var concealedFoldDepth: CGFloat? = nil
+
+    static func concealedFoldBounds(_ bounds: CGRect, openDepth: CGFloat) -> CGRect {
+        guard openDepth > 0, bounds.width > 0, bounds.height > 0 else { return bounds }
+        let progress = min(1, max(0, bounds.width / openDepth))
+        guard progress > 0, progress < 1 else { return bounds }
+        let excess = max(0, bounds.height - NotchLayout.pillHeight)
+        // Contract the long axis ahead of the depth, then let the rounded
+        // remainder flow into the bezel rather than thinning to a rigid rail.
+        let inset = excess * 0.20 * sin(.pi * progress)
+        return bounds.insetBy(dx: 0, dy: inset)
+    }
+
     var hoverCentre: CGFloat = 0
     var hoverSpan: CGFloat = 0
     var hoverDepth: CGFloat = 0
@@ -266,7 +282,10 @@ struct SideNotchShape: Shape {
         // rect turned on its side. The bezel is at `maxX`.
         let depth = edge.isVertical ? rect.width : rect.height
         let length = edge.isVertical ? rect.height : rect.width
-        let canonicalBounds = CGRect(x: 0, y: 0, width: depth, height: length)
+        let fullBounds = CGRect(x: 0, y: 0, width: depth, height: length)
+        let canonicalBounds = concealedFoldDepth.map {
+            Self.concealedFoldBounds(fullBounds, openDepth: $0)
+        } ?? fullBounds
         let original = canonicalPath(in: canonicalBounds,
                                      flare: filletRadius ?? curlRadius,
                                      flareDepth: filletDepth)
