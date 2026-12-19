@@ -675,7 +675,7 @@ actor CustomEndpointProvider: UsageProvider {
                 let text = "\(used)"
                 let fraction = granted.flatMap { $0 > 0 ? Double(used) / Double($0) : nil }
                 window = LimitWindow(
-                    id: "preset-quota", label: L10n.t("Quota Used"),
+                    id: "preset-quota", label: L10n.t("Quota used"),
                     usedFraction: fraction, usedText: text,
                     detail: granted.flatMap { $0 > 0 ? "\(used) / \($0)" : nil } ?? text,
                     prefersUsedText: true
@@ -855,7 +855,7 @@ actor CustomEndpointProvider: UsageProvider {
                     LimitWindow(
                         id: "token-tracking",
                         group: nil,
-                        label: L10n.t("Tokens Used"),
+                        label: L10n.t("Tokens used"),
                         usedFraction: nil,
                         remaining: nil,
                         used: nil,

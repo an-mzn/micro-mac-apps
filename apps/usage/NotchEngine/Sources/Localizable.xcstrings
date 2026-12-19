@@ -2253,7 +2253,7 @@
         }
       }
     },
-    "%lld%% Used · %lld%% left": {
+    "%lld%% used · %lld%% left": {
       "extractionState": "manual",
       "localizations": {
         "ru": {
@@ -18944,7 +18944,7 @@
         }
       }
     },
-    "%@%% Used · %@%% left": {
+    "%@%% used · %@%% left": {
       "extractionState": "manual",
       "localizations": {
         "fr": {
@@ -56925,13 +56925,13 @@
         }
       }
     },
-    "Tokens Used (M tokens)": {
+    "Tokens used (M tokens)": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tokens Used (M tokens)"
+            "value": "Tokens used (M tokens)"
           }
         },
         "id": {
@@ -56990,13 +56990,13 @@
         }
       }
     },
-    "Tokens Used": {
+    "Tokens used": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tokens Used"
+            "value": "Tokens used"
           }
         },
         "id": {
@@ -63564,7 +63564,7 @@
         }
       }
     },
-    "Quota Used": {
+    "Quota used": {
       "extractionState": "manual",
       "localizations": {
         "uk": {
@@ -73298,7 +73298,7 @@
         }
       }
     },
-    "%@%% left · %@%% Used": {
+    "%@%% left · %@%% used": {
       "extractionState": "manual",
       "localizations": {
         "es": {

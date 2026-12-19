@@ -123,7 +123,7 @@ final class CursorUsageTests: XCTestCase {
         XCTAssertEqual(w.map(\.id), ["auto", "api"])
         XCTAssertEqual(w[0].label, CursorUsage.modelsLabel)
         XCTAssertEqual(CursorUsage.headlineID(in: w), "auto")
-        XCTAssertEqual(w[0].summary, "20% Used · 80% left")
+        XCTAssertEqual(w[0].summary, "20% used · 80% left")
         let snap = ProviderSnapshot(
             id: "cursor", displayName: "Cursor", glyph: .cursor,
             fidelity: .official, status: .ok, windows: w,

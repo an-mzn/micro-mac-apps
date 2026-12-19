@@ -136,7 +136,7 @@ final class LocalizationTests: XCTestCase {
     func testWindowSummaryInEnglishWhenAsked() {
         XCTAssertEqual(
             percentWindow(0.12).summary(locale: english),
-            "12% Used · 88% left"
+            "12% used · 88% left"
         )
         XCTAssertEqual(
             LimitWindow(id: "w", label: "Requests", used: 8).summary(locale: english),

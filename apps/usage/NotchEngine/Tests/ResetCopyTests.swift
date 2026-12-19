@@ -265,7 +265,7 @@ final class WindowSummaryTests: XCTestCase {
     }
 
     func testItShowsBothEndsOfTheSameFigure() {
-        XCTAssertEqual(window(0.12).summary, "12% Used · 88% left")
+        XCTAssertEqual(window(0.12).summary, "12% used · 88% left")
     }
 
     /// The two halves must always agree, or the line contradicts itself.
@@ -280,20 +280,20 @@ final class WindowSummaryTests: XCTestCase {
 
     /// A limit can be reported past full; "-4% left" would be nonsense.
     func testAnOverspentLimitNeverGoesNegative() {
-        XCTAssertEqual(window(1.04).summary, "104% Used · 0% left")
+        XCTAssertEqual(window(1.04).summary, "104% used · 0% left")
     }
 
     /// Below one percent, whole percents collapse a real reading into "0%" —
     /// the one number that looks most like nothing used. Both halves gain the
     /// tenth so they still add up.
     func testFractionsOfAPercentSurviveBelowOne() {
-        XCTAssertEqual(window(0.0034).summary, "0.3% Used · 99.7% left")
-        XCTAssertEqual(window(0.998).summary, "99.8% Used · 0.2% left")
+        XCTAssertEqual(window(0.0034).summary, "0.3% used · 99.7% left")
+        XCTAssertEqual(window(0.998).summary, "99.8% used · 0.2% left")
     }
 
     /// A tenth of nothing is not zero: it says so rather than pretending.
     func testVanishingFractionsSaySo() {
-        XCTAssertEqual(window(0.0004).summary, "<0.1% Used · >99.9% left")
+        XCTAssertEqual(window(0.0004).summary, "<0.1% used · >99.9% left")
     }
 
     /// The ring's label keeps the same honesty, one decimal under one percent
@@ -325,7 +325,7 @@ final class WindowSummaryTests: XCTestCase {
     /// Both ends stay on the line — the card is the detailed view — but the
     /// remaining figure leads when the notch is set that way.
     func testRemainingLeadsWhenSet() {
-        XCTAssertEqual(window(0.12).summary(showingRemaining: true), "88% left · 12% Used")
+        XCTAssertEqual(window(0.12).summary(showingRemaining: true), "88% left · 12% used")
     }
 
     /// Swapping the order never changes the numbers, so the halves still add
@@ -340,13 +340,13 @@ final class WindowSummaryTests: XCTestCase {
     }
 
     func testAnOverspentLimitLeadsWithNothingLeft() {
-        XCTAssertEqual(window(1.04).summary(showingRemaining: true), "0% left · 104% Used")
+        XCTAssertEqual(window(1.04).summary(showingRemaining: true), "0% left · 104% used")
     }
 
     func testFractionsOfAPercentLeadFromTheOtherEnd() {
-        XCTAssertEqual(window(0.0034).summary(showingRemaining: true), "99.7% left · 0.3% Used")
-        XCTAssertEqual(window(0.998).summary(showingRemaining: true), "0.2% left · 99.8% Used")
-        XCTAssertEqual(window(0.0004).summary(showingRemaining: true), ">99.9% left · <0.1% Used")
+        XCTAssertEqual(window(0.0034).summary(showingRemaining: true), "99.7% left · 0.3% used")
+        XCTAssertEqual(window(0.998).summary(showingRemaining: true), "0.2% left · 99.8% used")
+        XCTAssertEqual(window(0.0004).summary(showingRemaining: true), ">99.9% left · <0.1% used")
     }
 
     /// Counts keep their own wording — "3 left" already leads with what is left.

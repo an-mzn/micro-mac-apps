@@ -907,7 +907,7 @@ struct CustomEndpointsSettingsView: View {
                     }
 
                     HStack {
-                        Text(L10n.t("Tokens Used (M tokens)"))
+                        Text(L10n.t("Tokens used (M tokens)"))
                             .frame(width: 120, alignment: .leading)
                         TextField(L10n.t("e.g. 2.5"), text: Binding(
                             get: {

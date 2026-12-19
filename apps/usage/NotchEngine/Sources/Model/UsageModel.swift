@@ -284,9 +284,9 @@ struct LimitWindow: Identifiable, Codable, Equatable {
             // what made a correct reading look wrong.
             let halves = Percent.halves(for: usedFraction)
             if showingRemaining {
-                return L10n.t("\(halves.left)% left · \(halves.used)% Used", locale: locale)
+                return L10n.t("\(halves.left)% left · \(halves.used)% used", locale: locale)
             }
-            return L10n.t("\(halves.used)% Used · \(halves.left)% left", locale: locale)
+            return L10n.t("\(halves.used)% used · \(halves.left)% left", locale: locale)
         }
         if let remaining {
             return remaining < 10_000

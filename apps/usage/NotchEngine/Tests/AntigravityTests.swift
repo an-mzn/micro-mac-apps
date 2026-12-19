@@ -1924,7 +1924,7 @@ final class StatusMenuTests: XCTestCase {
                              resetsAt: now.addingTimeInterval(51 * 60)),
             now: now)
         XCTAssertTrue(line.contains("5h limit"), line)
-        XCTAssertTrue(line.contains("8% Used · 92% left"), line)
+        XCTAssertTrue(line.contains("8% used · 92% left"), line)
         XCTAssertTrue(line.contains("Resets in 51 min"), line)
     }
 
@@ -1976,7 +1976,7 @@ final class StatusMenuTests: XCTestCase {
         XCTAssertNotNil(menu.items[0].view, "the provider was drawn as text")
         let heard = try XCTUnwrap(menu.items[0].accessibilityLabel())
         XCTAssertTrue(heard.contains("Weekly limit"), heard)
-        XCTAssertTrue(heard.contains("29% Used · 71% left"), heard)
+        XCTAssertTrue(heard.contains("29% used · 71% left"), heard)
         XCTAssertTrue(titles.contains("Refresh all"))
         XCTAssertTrue(titles.contains("Settings…"))
         XCTAssertTrue(titles.contains("Quit Codenotch"))

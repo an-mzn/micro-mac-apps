@@ -24,7 +24,7 @@ final class CatalogCoverageTests: XCTestCase {
         let expected = [
             "just now": "только что",
             "Resets in %lld min": "Сброс через %lld мин",
-            "%lld%% Used · %lld%% left": "Использовано %lld%% · осталось %lld%%",
+            "%lld%% used · %lld%% left": "Использовано %lld%% · осталось %lld%%",
             "Always show": "Всегда показывать",
             "Settings…": "Настройки…",
             "Sign in to %@": "Войти в %@",
@@ -45,7 +45,7 @@ final class CatalogCoverageTests: XCTestCase {
         let expected = [
             "just now": "щойно",
             "Resets in %lld min": "Скидання через %lld хв",
-            "%lld%% Used · %lld%% left": "Використано %lld%% · лишилось %lld%%",
+            "%lld%% used · %lld%% left": "Використано %lld%% · лишилось %lld%%",
             "Always show": "Показувати завжди",
             "Settings…": "Налаштування…",
             "Sign in to %@": "Увійти в %@",
@@ -66,7 +66,7 @@ final class CatalogCoverageTests: XCTestCase {
         let expected = [
             "just now": "刚刚",
             "Resets in %lld min": "%lld 分钟后重置",
-            "%lld%% Used · %lld%% left": "%lld%% 已用 · %lld%% 剩余",
+            "%lld%% used · %lld%% left": "%lld%% 已用 · %lld%% 剩余",
             "Always show": "始终显示",
             "Settings…": "设置…",
             "Sign in to %@": "登录 %@",
@@ -89,7 +89,7 @@ final class CatalogCoverageTests: XCTestCase {
         let expected = [
             "just now": "剛剛",
             "Resets in %lld min": "%lld 分鐘後重置",
-            "%lld%% Used · %lld%% left": "%lld%% 已用 · %lld%% 剩餘",
+            "%lld%% used · %lld%% left": "%lld%% 已用 · %lld%% 剩餘",
             "Always show": "始終顯示",
             "Settings…": "設定…",
             "Sign in to %@": "登入 %@",
@@ -110,7 +110,7 @@ final class CatalogCoverageTests: XCTestCase {
         let expected = [
             "just now": "방금",
             "Resets in %lld min": "%lld분 후 재설정",
-            "%lld%% Used · %lld%% left": "%lld%% 사용 · %lld%% 남음",
+            "%lld%% used · %lld%% left": "%lld%% 사용 · %lld%% 남음",
             "Always show": "항상 표시",
             "Settings…": "설정…",
             "Watch limit": "주의 표시 기준",
@@ -130,7 +130,7 @@ final class CatalogCoverageTests: XCTestCase {
         let expected = [
             "just now": "hozirgina",
             "Resets in %lld min": "%lld daqiqadan soʻng yangilanadi",
-            "%lld%% Used · %lld%% left": "%lld%% ishlatilgan · %lld%% qoldi",
+            "%lld%% used · %lld%% left": "%lld%% ishlatilgan · %lld%% qoldi",
             "Always show": "Doimo",
             "Settings…": "Sozlamalar…",
             "Sign in to %@": "%@ ga kirish",
@@ -151,7 +151,7 @@ final class CatalogCoverageTests: XCTestCase {
         let expected = [
             "just now": "az önce",
             "Resets in %lld min": "%lld dk içinde sıfırlanır",
-            "%lld%% Used · %lld%% left": "%%%lld kullanıldı · %%%lld kaldı",
+            "%lld%% used · %lld%% left": "%%%lld kullanıldı · %%%lld kaldı",
             "Always show": "Her zaman",
             "Settings…": "Ayarlar…",
             "Sign in to %@": "Giriş yap: %@",
@@ -172,7 +172,7 @@ final class CatalogCoverageTests: XCTestCase {
         let expected = [
             "just now": "ahora mismo",
             "Resets in %lld min": "Se renueva en %lld min",
-            "%lld%% Used · %lld%% left": "%lld%% usado · %lld%% restante",
+            "%lld%% used · %lld%% left": "%lld%% usado · %lld%% restante",
             "Always show": "Mostrar siempre",
             "Settings…": "Ajustes…",
             "Sign in to %@": "Iniciar sesión en %@",
