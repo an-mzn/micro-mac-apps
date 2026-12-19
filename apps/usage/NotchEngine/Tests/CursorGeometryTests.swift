@@ -925,6 +925,31 @@ final class CursorGeometryTests: XCTestCase {
         XCTAssertFalse(controller.model.isExpanded, "Capture ending must fold without another click")
     }
 
+    func testCompletedScreenshotRechecksPointerEvenWithLingeringOverlay() throws {
+        let (controller, _) = try foldedController()
+        defer { controller.stop() }
+        controller.apply(.edgeHover)
+        controller.model.compactAIHover = true
+        controller.model.isExpanded = true
+        controller.model.hoveredIndex = 0
+        controller.screenshotIsActive = { true }
+        controller.mouseLocation = { CGPoint(x: -500, y: -500) }
+        controller.cursorMoved()
+        XCTAssertFalse(controller.foldScheduledForTesting)
+
+        controller.screenshotSelectionEnded()
+        XCTAssertTrue(controller.foldScheduledForTesting)
+        XCTAssertNil(controller.model.hoveredIndex)
+
+        let frame = try XCTUnwrap(controller.panelFrameForTesting)
+        let g = geometry(controller.model, size: frame.size)
+        let ring = g.placement.point(along: controller.model.ringAlong(index: 0, in: controller.model.cellWing),
+                                     across: controller.model.notchDrawnDepth / 2)
+        controller.cursorMoved(at: ring)
+        XCTAssertFalse(controller.foldScheduledForTesting)
+        XCTAssertTrue(controller.model.isExpanded)
+    }
+
     /// Drives the actual controller and captures its hosted SwiftUI view
     /// without touching the system pointer or bringing a window forward.
     func testRecordSimulatedHoverRetractions() throws {

@@ -17,6 +17,29 @@ enum CaptureUIVisibility {
         }
     }
 
+    /// Mouse events use global Quartz coordinates, as do window bounds.
+    /// A toolbar click changes capture options and must keep the hold.
+    static func isSelectionPoint(_ point: CGPoint) -> Bool {
+        let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui")
+            .map(\.processIdentifier))
+        guard !pids.isEmpty,
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                       kCGNullWindowID) as? [[String: Any]] else { return false }
+        var selection = false
+        for window in windows {
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
+                  let layer = window[kCGWindowLayer as String] as? Int,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.contains(point)
+            else { continue }
+            if layer == 1499 { return false }
+            if layer == 24, isCaptureSurface(layer: layer, size: rect.size, screens: NSScreen.screens.map(\.frame.size)) {
+                selection = true
+            }
+        }
+        return selection
+    }
+
     static func isVisible() -> Bool {
         let now = ProcessInfo.processInfo.systemUptime
         guard now - checkedAt >= 0.15 else { return visible }
@@ -100,6 +123,20 @@ final class NotchWindowController {
     /// its resident process. Only those WindowServer surfaces hold hover.
     var screenshotIsActive: () -> Bool = { CaptureUIVisibility.isVisible() }
     private var screenshotSessionActive = false
+    private var screenshotSelectionFinished = false
+
+    private func captureHoldActive() -> Bool {
+        let visible = screenshotIsActive()
+        if !visible { screenshotSelectionFinished = false }
+        return visible && !screenshotSelectionFinished
+    }
+
+    /// The overlay can outlive a click or drag. Stop holding as soon as
+    /// selection completes, then use the current pointer position.
+    func screenshotSelectionEnded() {
+        screenshotSelectionFinished = true
+        cursorMoved()
+    }
 
     private var clockTimer: Timer?
     private var cursorTimer: Timer?
@@ -267,7 +304,7 @@ final class NotchWindowController {
     /// When a full-screen app or overlapping window is active on the current space, auto-folds the notch.
     /// When returning to a non-overlapping desktop space with `isAlwaysOn`, restores the unfolded state.
     func handleActiveSpaceOrAppChange() {
-        if screenshotIsActive(), model.isExpanded { cursorMoved(); return }
+        if captureHoldActive(), model.isExpanded { cursorMoved(); return }
         if model.quickSettingsActive { return }
         if shouldFoldForActiveAppOrWindow && !model.isPinned {
             if let panel {
@@ -292,7 +329,7 @@ final class NotchWindowController {
     /// A full-screen switch must let an open compact lobe finish retracting
     /// before collapsing the body, even if another fold is already underway.
     func foldForFullScreen() {
-        if screenshotIsActive(), model.isExpanded { cursorMoved(); return }
+        if captureHoldActive(), model.isExpanded { cursorMoved(); return }
         if model.quickSettingsActive { return }
         if let peekUntil, peekUntil > Date() { return }
         if visibility == .edgeHover,
@@ -1522,7 +1559,15 @@ final class NotchWindowController {
         }) {
             mouseMonitors.append(press)
         }
-
+        if let release = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp, handler: { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, self.screenshotSessionActive, let point = event.cgEvent?.location,
+                      CaptureUIVisibility.isSelectionPoint(point) else { return }
+                self.screenshotSelectionEnded()
+            }
+        }) {
+            mouseMonitors.append(release)
+        }
     }
 
     /// Not private: tests press inside the band through it.
@@ -1600,7 +1645,7 @@ final class NotchWindowController {
     /// moving the system pointer or posting mouse events.
     func cursorMoved(at local: CGPoint) {
         guard let panel, !isOptionDragging, visibility != .hidden else { return }
-        screenshotSessionActive = screenshotIsActive()
+        screenshotSessionActive = captureHoldActive()
         if screenshotSessionActive {
             clearHoverWork?.cancel()
             clearHoverWork = nil
@@ -1700,7 +1745,7 @@ final class NotchWindowController {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.clearHoverWork = nil
-                    if self.screenshotIsActive() { self.cursorMoved(); return }
+                    if self.captureHoldActive() { self.cursorMoved(); return }
                     self.clearHoveredCard()
                 }
             }
@@ -1793,7 +1838,7 @@ final class NotchWindowController {
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if self.screenshotIsActive() {
+                if self.captureHoldActive() {
                     self.foldWork = nil
                     self.cursorMoved()
                     return
@@ -2327,7 +2372,7 @@ final class NotchWindowController {
                 guard let self, let panel = self.panel else { return }
                 self.peekWork = nil
                 self.peekUntil = nil
-                if self.model.quickSettingsActive || self.screenshotIsActive() { return }
+                if self.model.quickSettingsActive || self.captureHoldActive() { return }
                 let stillHoldsOpen = self.model.isPinned || ((self.model.isAlwaysOn || self.holdsForSession) && !(self.foldsForFullScreen && self.isFullScreenActive()))
                 guard !stillHoldsOpen else { return }
                 // Left open if the peek did its job and the pointer is already

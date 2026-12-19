@@ -234,12 +234,14 @@ struct ProviderGlyphView: View {
     let glyph: ProviderGlyph
     var customIconFilename: String? = nil
     var size: CGFloat = Design.px(46)
+    var tintsCustomIcon: Bool = false
 
     var body: some View {
         Group {
             if let customIconFilename,
                let image = CustomIconStore.loadIcon(filename: customIconFilename) {
                 Image(nsImage: image)
+                    .renderingMode(tintsCustomIcon ? .template : .original)
                     .resizable()
                     .scaledToFit()
             } else if let symbol = glyph.symbolName {

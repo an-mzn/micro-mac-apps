@@ -98,10 +98,9 @@ enum NotchLayout {
     // quoted from it, and the tests state the clearances rather than the
     // numbers.
     //
-    // Thinner than the headline arc on purpose: same kind of fact, lesser
-    // claim on the eye. Two arcs of equal weight in a 44pt circle read as one
-    // confused reading rather than as two limits.
-    static let weeklyRingStroke = Design.px(5)
+    // Keep the weekly arc close to the headline arc's weight while retaining
+    // a gap between the two tracks.
+    static let weeklyRingStroke = Design.px(7.5)
     /// Inside: sit just inside the headline track. The working indicator
     /// temporarily replaces this ring while an agent is active.
     static let weeklyInsideRadius = ringDiameter / 2 - trackStroke - Design.px(3) - weeklyRingStroke / 2

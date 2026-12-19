@@ -1,6 +1,65 @@
 import AppKit
 import SwiftUI
 
+/// A render-server animation of the glyph itself. The hosting view stays
+/// stationary while Core Animation fades its green ink in and out.
+struct GreenGlyphPulse: NSViewRepresentable {
+    let glyph: ProviderGlyph
+    let customIconFilename: String?
+    let animates: Bool
+    let queued: Bool
+
+    func makeNSView(context: Context) -> GlyphPulseView {
+        GlyphPulseView()
+    }
+
+    func updateNSView(_ view: GlyphPulseView, context: Context) {
+        view.configure(glyph: glyph, filename: customIconFilename, animates: animates, queued: queued)
+    }
+}
+
+final class GlyphPulseView: NSView {
+    private let hosting = NSHostingView(rootView: AnyView(EmptyView()))
+    private var currentGlyph: ProviderGlyph?
+    private var currentFilename: String?
+    private var animationDuration: CFTimeInterval?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        hosting.autoresizingMask = [.width, .height]
+        hosting.frame = bounds
+        addSubview(hosting)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func configure(glyph: ProviderGlyph, filename: String?, animates: Bool, queued: Bool) {
+        if currentGlyph != glyph || currentFilename != filename {
+            currentGlyph = glyph
+            currentFilename = filename
+            hosting.rootView = AnyView(
+                ProviderGlyphView(glyph: glyph, customIconFilename: filename, tintsCustomIcon: true)
+                    .foregroundStyle(Color.green)
+            )
+        }
+        let duration: CFTimeInterval? = animates ? (queued ? 0.55 : 1.1) : nil
+        guard duration != animationDuration else { return }
+        animationDuration = duration
+        layer?.removeAnimation(forKey: "glyphPulse")
+        guard let duration else { return }
+        let pulse = CABasicAnimation(keyPath: "opacity")
+        pulse.fromValue = 0.08
+        pulse.toValue = 1
+        pulse.duration = duration
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        layer?.add(pulse, forKey: "glyphPulse")
+    }
+}
+
 /// The working indicator: a soft disc in the provider's brand colour that
 /// breathes under the glyph.
 ///

@@ -145,16 +145,8 @@ struct ProviderRing: View {
         weeklyRing == .inside && activity != nil && activity?.state != .idle
     }
 
-    @ViewBuilder private var busyWave: some View {
-        if busyIndicatorStyle == .breath, let activity, activity.state == .working {
-            BusyWave(color: glyph.brandColor,
-                     outerRadius: NotchLayout.activityDiameter / 2 + NotchLayout.activityStroke / 2,
-                     animates: !reduceMotion,
-                     queued: activity.queued > 0)
-                .frame(width: NotchLayout.ringDiameter, height: NotchLayout.ringDiameter)
-        } else {
-            EmptyView()
-        }
+    private var pulsesLogo: Bool {
+        busyIndicatorStyle == .breath && activity?.state == .working
     }
 
     var body: some View {
@@ -163,8 +155,6 @@ struct ProviderRing: View {
             // glyph too: whether an agent is working is known first-hand and
             // never stale, the same reason the spinning arc sits outside that
             // group.
-            busyWave
-
             // Dimming applies to the usage reading only. Whether Claude is
             // working right now is known first-hand and stays at full strength
             // even when the percentage behind it has gone stale.
@@ -262,6 +252,13 @@ struct ProviderRing: View {
 
                 ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename)
                     .foregroundStyle(Palette.textPrimary)
+                    .overlay {
+                        if pulsesLogo {
+                            GreenGlyphPulse(glyph: glyph, customIconFilename: customIconFilename,
+                                            animates: !reduceMotion, queued: (activity?.queued ?? 0) > 0)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     // A spent limit dims its glyph so the ring reads as "waiting".
                     // Under reduce-transparency, boost opacity so it stays legible without low alpha.
                     .opacity(band == .exhausted ? (reduceTransparency ? 0.7 : 0.35) : 1)

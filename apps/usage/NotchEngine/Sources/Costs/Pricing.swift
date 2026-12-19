@@ -68,6 +68,29 @@ struct ModelPrice: Codable, Identifiable, Equatable, Sendable {
 final class PriceTable: ObservableObject {
     static let shared = PriceTable()
 
+    @Published private(set) var displayCurrency: String = UserDefaults.standard.string(forKey: "displayCurrency") ?? "USD"
+
+    func selectDisplayCurrency(_ code: String) {
+        guard Locale.commonISOCurrencyCodes.contains(code), code != displayCurrency else { return }
+        displayCurrency = code
+        UserDefaults.standard.set(code, forKey: "displayCurrency")
+        refreshIfDue()
+    }
+
+    /// Values remain denominated in USD internally. Display conversion uses
+    /// the cached daily exchange rate, with no additional polling per card.
+    func displayUSD(_ amount: Double) -> String {
+        guard let rate = usdRates[displayCurrency], rate > 0 else { return "—" }
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.numberStyle = .currency
+        formatter.currencyCode = displayCurrency
+        let value = amount * rate
+        formatter.minimumFractionDigits = value < 10 ? 2 : 0
+        formatter.maximumFractionDigits = value < 10 ? 2 : 0
+        return formatter.string(from: NSNumber(value: value)) ?? "—"
+    }
+
     @Published var prices: [ModelPrice] { didSet { save() } }
     @Published var rate: Double { didSet { save() } }          // 1 USD = `rate` in the Mac's currency; 0 = not known yet
     var rateKnown: Bool { rate > 0 }
@@ -174,7 +197,7 @@ final class PriceTable: ObservableObject {
 
     private var refreshInFlight = false
 
-    func refreshIfDue(force: Bool = false) {
+    func refreshIfDue(force: Bool = false, includeDisplayRates: Bool = false) {
         guard !refreshInFlight else { return }
         let day: TimeInterval = 24 * 3600
         let needPrices = force || !prices.contains(where: { $0.source == "openrouter" })
@@ -184,12 +207,12 @@ final class PriceTable: ObservableObject {
                                 "mistral": ProviderPricing.mistralURL]
         let dueCatalogs = officialCatalogs.filter { force || (providerPricesUpdatedAt[$0.key].map { Date().timeIntervalSince($0) > day } ?? true) }
         let dueUnits = ProviderUnitRate.allCases.filter { force || (providerPricesUpdatedAt[$0.rawValue].map { Date().timeIntervalSince($0) > day } ?? true) }
-        let compactNeedsRates = UserDefaults.standard.bool(forKey: "compactAIHover") && usdRates.count <= 1
+        let compactNeedsRates = (includeDisplayRates || UserDefaults.standard.bool(forKey: "compactAIHover") || displayCurrency != "USD") && usdRates.count <= 1
         let needRate = force || compactNeedsRates || (rateUpdatedAt.map { Date().timeIntervalSince($0) > day } ?? true)
         guard needPrices || needOfficial || needRate || !dueCatalogs.isEmpty || !dueUnits.isEmpty else { return }
         refreshInFlight = true
         let currency = self.currency
-        let needsForeignRates = UserDefaults.standard.bool(forKey: "compactAIHover")
+        let needsForeignRates = includeDisplayRates || UserDefaults.standard.bool(forKey: "compactAIHover") || displayCurrency != "USD"
         Task.detached(priority: .utility) {
             var newPrices: [ModelPrice]?
             var official: [ModelPrice]?

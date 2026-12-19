@@ -160,7 +160,7 @@ struct CompactAIHoverCard: View {
             ? L10n.t("\(hours / 24)d \(hours % 24)h")
             : ResetCopy.countdown(to: reset, now: now) ?? L10n.t("0s")
         if compactWindow(for: snapshot)?.id != snapshot.headline?.id {
-            return L10n.t("Week · \(countdown)")
+            return L10n.t("Week – \(countdown)")
         }
         return countdown
     }
@@ -184,8 +184,8 @@ struct CompactAIHoverCard: View {
                 return hours >= 24 ? L10n.t("\(hours / 24)d \(hours % 24)h")
                     : ResetCopy.countdown(to: date, now: now) ?? L10n.t("0s")
             }
-            return [L10n.t("5 hours · \(countdown(sessionReset))"),
-                    L10n.t("Week · \(countdown(weeklyReset))")]
+            return [L10n.t("5 hours – \(countdown(sessionReset))"),
+                    L10n.t("Week – \(countdown(weeklyReset))")]
         }
         return resetText(for: snapshot, now: now).map { [$0] } ?? []
     }
@@ -201,7 +201,8 @@ struct CompactAIHoverCard: View {
 
     static func dollarValues(for snapshot: ProviderSnapshot) -> (spent: String, left: String) {
         let amounts = dollarAmounts(for: snapshot)
-        return (amounts.spent.map(MoneyFormat.usd) ?? "—", amounts.left.map(MoneyFormat.usd) ?? "—")
+        return (amounts.spent.map(PriceTable.shared.displayUSD) ?? "—",
+                amounts.left.map(PriceTable.shared.displayUSD) ?? "—")
     }
 
     private static func reportedReading(for snapshot: ProviderSnapshot) -> (reading: UsageMonetaryReading, primary: Bool)? {
@@ -242,8 +243,8 @@ struct CompactAIHoverCard: View {
 
     private static func readings(for snapshot: ProviderSnapshot) -> [Reading] {
         let amounts = dollarAmounts(for: snapshot)
-        let values = (spent: amounts.spent.map(MoneyFormat.usd) ?? "—",
-                      left: amounts.left.map(MoneyFormat.usd) ?? "—")
+        let values = (spent: amounts.spent.map(PriceTable.shared.displayUSD) ?? "—",
+                      left: amounts.left.map(PriceTable.shared.displayUSD) ?? "—")
         let evidence = reportedReading(for: snapshot)
         let reported = evidence?.primary == true
         let creditEquivalent = evidence?.reading.unitRate != nil

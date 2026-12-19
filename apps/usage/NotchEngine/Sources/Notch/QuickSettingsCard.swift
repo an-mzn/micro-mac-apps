@@ -202,6 +202,7 @@ struct QuickSettingsCard: View {
     private var tokenCosts: some View {
         let accounts = snapshots.filter { $0.kind == .usage && $0.id != TasksProvider.providerID }
         return VStack(alignment: .leading, spacing: 9) {
+            currencySelector
             HStack(spacing: 6) {
                 Text(L10n.t("Account")).frame(maxWidth: .infinity, alignment: .leading)
                 Text(L10n.t("Used")).frame(width: 36, alignment: .trailing)
@@ -245,15 +246,15 @@ struct QuickSettingsCard: View {
                     Text(L10n.t("Total")).frame(maxWidth: .infinity, alignment: .leading)
                     Text(allKnown && funded > 0 ? "\(Percent.text(for: totalSpent / funded))%" : "—")
                         .frame(width: 36, alignment: .trailing)
-                    Text(spent.count == accounts.count ? MoneyFormat.usd(spent.reduce(0, +)) : "—")
+                    Text(spent.count == accounts.count ? prices.displayUSD(spent.reduce(0, +)) : "—")
                         .frame(width: 64, alignment: .trailing)
-                    Text(left.count == accounts.count ? MoneyFormat.usd(left.reduce(0, +)) : "—")
+                    Text(left.count == accounts.count ? prices.displayUSD(left.reduce(0, +)) : "—")
                         .frame(width: 64, alignment: .trailing)
                 }
                 .font(.system(size: 11, weight: .medium))
                 .monospacedDigit()
             }
-            Text(L10n.t("API-equivalent USD estimates at Standard rates. Left adapts to recent allowance cycles."))
+            Text(L10n.t("API-equivalent estimates at Standard rates. Left adapts to recent allowance cycles."))
                 .font(.system(size: 10))
                 .foregroundStyle(.white.opacity(0.55))
         }
@@ -262,6 +263,49 @@ struct QuickSettingsCard: View {
                 CostModels.model(for: account.id)?.requestCompactSpend(for: account.headline, plan: account.plan)
             }
         }
+    }
+
+    private var currencySelector: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(L10n.t("Currency"))
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.66))
+            HStack(spacing: 2) {
+                ForEach(["GBP", "USD", "EUR"], id: \.self) { code in
+                    QuickSettingsHover { hovering in
+                        Button { prices.selectDisplayCurrency(code) } label: {
+                            Text(code)
+                                .font(.system(size: 11, weight: prices.displayCurrency == code ? .medium : .regular))
+                                .foregroundStyle(.white.opacity(prices.displayCurrency == code || hovering ? 1 : 0.66))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 24)
+                                .background(.white.opacity(prices.displayCurrency == code ? 0.19 : hovering ? 0.09 : 0),
+                                            in: RoundedRectangle(cornerRadius: 7))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(prices.displayCurrency == code ? .isSelected : [])
+                    }
+                }
+                Menu {
+                    ForEach(prices.usdRates.keys.filter { !["GBP", "USD", "EUR"].contains($0) }.sorted(), id: \.self) { code in
+                        Button("\(code) · \(Locale.current.localizedString(forCurrencyCode: code) ?? code)") {
+                            prices.selectDisplayCurrency(code)
+                        }
+                    }
+                } label: {
+                    Text(["GBP", "USD", "EUR"].contains(prices.displayCurrency) ? L10n.t("Other") : prices.displayCurrency)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 24)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(3)
+            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .onAppear { prices.refreshIfDue(includeDisplayRates: true) }
     }
 }
 
