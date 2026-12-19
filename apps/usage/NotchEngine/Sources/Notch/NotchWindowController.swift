@@ -1999,7 +1999,9 @@ final class NotchWindowController {
             foldWork = nil
             clearHoverWork?.cancel()
             clearHoverWork = nil
-            withAnimation(NotchMotion.unfold) { model.toggleCompactDetail(at: index) }
+            withAnimation(NotchMotion.compactDetailTransition(showingDetails: !model.showsDetailedHover(at: index))) {
+                model.toggleCompactDetail(at: index)
+            }
             updateInteractiveRects()
             return
         }

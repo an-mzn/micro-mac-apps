@@ -661,7 +661,7 @@ struct NotchRootView: View {
         .clipShape(silhouette)
         .animation(motion(compactHoverMotion), value: model.hoveredIndex)
         .animation(motion(NotchMotion.compactTravel), value: compactReadingRevision)
-        .animation(motion(model.compactDetailProviderID == nil ? NotchMotion.unfold : NotchMotion.compactRetract),
+        .animation(motion(NotchMotion.compactDetailTransition(showingDetails: model.compactDetailProviderID != nil)),
                    value: model.compactDetailProviderID)
         .allowsHitTesting(false)
     }

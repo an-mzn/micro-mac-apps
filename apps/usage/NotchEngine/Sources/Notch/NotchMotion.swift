@@ -75,6 +75,13 @@ enum NotchMotion {
     static let compactRetract = Animation.timingCurve(0.22, 0.12, 0.30, 1,
                                                      duration: compactRetractionDuration)
 
+    /// Switching the detailed card uses bounded contour motion in both
+    /// directions. The opening spring can drive the restored lobe beyond
+    /// its intended end, particularly on the first and last providers.
+    static func compactDetailTransition(showingDetails: Bool) -> Animation {
+        showingDetails ? compactRetract : compactTravel
+    }
+
     // The lettering clears as soon as the contour travels and appears once
     // the new lobe has nearly developed, leaving the outline uninterrupted.
     static let compactTextReveal = Animation.easeOut(duration: 0.15).delay(0.18)

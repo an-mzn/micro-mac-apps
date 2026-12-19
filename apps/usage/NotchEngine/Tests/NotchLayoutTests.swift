@@ -312,6 +312,11 @@ final class FoldedNotchTests: XCTestCase {
 
 /// Motion is a vocabulary, not a pile of magic numbers.
 final class NotchMotionTests: XCTestCase {
+    func testCompactDetailTransitionsUseBoundedContourMotion() {
+        XCTAssertEqual(NotchMotion.compactDetailTransition(showingDetails: true), NotchMotion.compactRetract)
+        XCTAssertEqual(NotchMotion.compactDetailTransition(showingDetails: false), NotchMotion.compactTravel)
+    }
+
     func testTheStaggerIsBounded() {
         XCTAssertEqual(NotchMotion.stagger(index: 0), NotchMotion.contents.delay(0))
         XCTAssertEqual(NotchMotion.stagger(index: 99), NotchMotion.contents.delay(0.18))
