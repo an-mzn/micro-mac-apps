@@ -909,6 +909,8 @@ final class CursorGeometryTests: XCTestCase {
         controller.model.isExpanded = true
         controller.model.hoveredIndex = 0
         var capturing = true
+        var time: TimeInterval = 100
+        controller.captureClock = { time }
         controller.screenshotIsActive = { capturing }
         controller.mouseLocation = { CGPoint(x: -500, y: -500) }
         controller.cursorMoved()
@@ -918,11 +920,40 @@ final class CursorGeometryTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(controller.panelContentViewForTesting?.window).ignoresMouseEvents)
 
         capturing = false
+        time += 1
         controller.cursorMoved()
         XCTAssertNil(controller.model.hoveredIndex)
         XCTAssertTrue(controller.foldScheduledForTesting)
         RunLoop.main.run(until: Date().addingTimeInterval(0.8))
         XCTAssertFalse(controller.model.isExpanded, "Capture ending must fold without another click")
+    }
+
+    func testScreenshotShortcutAndTemporarySurfaceGapsKeepHoverOpen() throws {
+        let (controller, _) = try foldedController()
+        defer { controller.stop() }
+        controller.apply(.edgeHover)
+        controller.model.compactAIHover = true
+        controller.model.isExpanded = true
+        controller.model.hoveredIndex = 0
+        var time: TimeInterval = 100
+        var capturing = false
+        controller.captureClock = { time }
+        controller.screenshotIsActive = { capturing }
+        controller.mouseLocation = { CGPoint(x: -500, y: -500) }
+
+        controller.screenshotShortcutStarted()
+        time += 1
+        controller.cursorMoved()
+        XCTAssertEqual(controller.model.hoveredIndex, 0, "The capture UI may not have appeared yet")
+        capturing = true
+        controller.cursorMoved()
+        capturing = false
+        time += 0.3
+        controller.cursorMoved()
+        XCTAssertEqual(controller.model.hoveredIndex, 0, "A brief surface gap must not close the card")
+        time += 1
+        controller.cursorMoved()
+        XCTAssertNil(controller.model.hoveredIndex, "The card must close after capture ends")
     }
 
     func testCompletedScreenshotRechecksPointerEvenWithLingeringOverlay() throws {

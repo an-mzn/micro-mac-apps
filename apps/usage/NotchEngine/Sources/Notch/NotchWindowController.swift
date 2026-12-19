@@ -53,14 +53,20 @@ enum CaptureUIVisibility {
             return false
         }
         let screens = NSScreen.screens.map(\.frame.size)
-        visible = windows.contains { window in
+        // WindowServer layers vary between macOS releases and can change
+        // while the crosshair switches displays. Recognise the capture
+        // process's full-screen surface independently of its layer.
+        visible = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui")
+            .contains(where: \.isActive) || windows.contains { window in
             guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
                   let layer = window[kCGWindowLayer as String] as? Int,
-                  let alpha = window[kCGWindowAlpha as String] as? Double, alpha > 0,
+                  (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],
                   let width = bounds["Width"] as? CGFloat, let height = bounds["Height"] as? CGFloat
             else { return false }
-            return isCaptureSurface(layer: layer, size: CGSize(width: width, height: height), screens: screens)
+            let size = CGSize(width: width, height: height)
+            let fullDisplay = screens.contains { size.width >= $0.width * 0.95 && size.height >= $0.height * 0.95 }
+            return fullDisplay || isCaptureSurface(layer: layer, size: size, screens: screens)
         }
         return visible
     }
@@ -124,17 +130,34 @@ final class NotchWindowController {
     var screenshotIsActive: () -> Bool = { CaptureUIVisibility.isVisible() }
     private var screenshotSessionActive = false
     private var screenshotSelectionFinished = false
+    private var screenshotHoldUntil: TimeInterval = -.infinity
+    /// Short gaps occur while WindowServer replaces the selection surface.
+    /// The shortcut also arrives before the first capture window is visible.
+    var captureClock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+
+    func screenshotShortcutStarted() {
+        guard model.isExpanded else { return }
+        screenshotSelectionFinished = false
+        screenshotHoldUntil = captureClock() + 2
+        cursorMoved()
+    }
 
     private func captureHoldActive() -> Bool {
         let visible = screenshotIsActive()
-        if !visible { screenshotSelectionFinished = false }
-        return visible && !screenshotSelectionFinished
+        let now = captureClock()
+        if screenshotSelectionFinished {
+            if !visible { screenshotSelectionFinished = false }
+            return false
+        }
+        if visible { screenshotHoldUntil = now + 0.7 }
+        return visible || now < screenshotHoldUntil
     }
 
     /// The overlay can outlive a click or drag. Stop holding as soon as
     /// selection completes, then use the current pointer position.
     func screenshotSelectionEnded() {
         screenshotSelectionFinished = true
+        screenshotHoldUntil = -.infinity
         cursorMoved()
     }
 
@@ -1558,6 +1581,29 @@ final class NotchWindowController {
             MainActor.assumeIsolated { self?.pointerPressed() }
         }) {
             mouseMonitors.append(press)
+        }
+        // Observe only the system screenshot shortcuts; no typed text is
+        // retained. This bridges the interval before the capture UI appears.
+        let captureShortcut: (NSEvent) -> Void = { [weak self] event in
+            if event.keyCode == 53 {
+                MainActor.assumeIsolated {
+                    guard let self, self.screenshotSessionActive else { return }
+                    self.screenshotSelectionEnded()
+                }
+                return
+            }
+            let flags = event.modifierFlags.intersection([.command, .shift, .control, .option])
+            guard flags.contains([.command, .shift]), [21, 23].contains(event.keyCode) else { return }
+            MainActor.assumeIsolated { self?.screenshotShortcutStarted() }
+        }
+        if let shortcut = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: captureShortcut) {
+            mouseMonitors.append(shortcut)
+        }
+        if let shortcut = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { event in
+            captureShortcut(event)
+            return event
+        }) {
+            mouseMonitors.append(shortcut)
         }
         if let release = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp, handler: { [weak self] event in
             MainActor.assumeIsolated {
