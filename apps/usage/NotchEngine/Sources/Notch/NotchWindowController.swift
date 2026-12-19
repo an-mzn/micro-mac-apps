@@ -7,11 +7,14 @@ enum CaptureUIVisibility {
     private static var checkedAt: TimeInterval = -.infinity
     private static var visible = false
 
-    /// Screenshot uses a centred crosshair, including a custom version with
-    /// coordinates. Arrow and text cursors do not identify a selection.
-    static func isSelectionCursor(size: CGSize, hotSpot: CGPoint) -> Bool {
-        guard (8...64).contains(size.width), abs(size.width - size.height) <= 4 else { return false }
-        return abs(hotSpot.x - size.width / 2) <= 3 && abs(hotSpot.y - size.height / 2) <= 3
+    /// The screenshot toolbar and the full-display selection overlay are
+    /// independent. Command-Shift-4 can show only the overlay.
+    static func isCaptureSurface(layer: Int, size: CGSize, screens: [CGSize]) -> Bool {
+        if layer == 1499 { return size.width >= 100 && size.height >= 40 }
+        guard layer == 24 else { return false }
+        return screens.contains {
+            size.width >= $0.width * 0.8 && size.height >= $0.height * 0.8
+        }
     }
 
     static func isVisible() -> Bool {
@@ -26,26 +29,16 @@ enum CaptureUIVisibility {
             visible = false
             return false
         }
-        // The selection overlay can remain onscreen after capture. It only
-        // identifies a live selection when the system cursor is a crosshair.
-        var toolbar = false
-        var overlay = false
-        for window in windows {
+        let screens = NSScreen.screens.map(\.frame.size)
+        visible = windows.contains { window in
             guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
                   let layer = window[kCGWindowLayer as String] as? Int,
                   let alpha = window[kCGWindowAlpha as String] as? Double, alpha > 0,
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],
                   let width = bounds["Width"] as? CGFloat, let height = bounds["Height"] as? CGFloat
-            else { continue }
-            if layer == 1499, width >= 100, height >= 40 { toolbar = true }
-            if layer == 24, NSScreen.screens.contains(where: {
-                width >= $0.frame.width * 0.8 && height >= $0.frame.height * 0.8
-            }) { overlay = true }
+            else { return false }
+            return isCaptureSurface(layer: layer, size: CGSize(width: width, height: height), screens: screens)
         }
-        let cursor = NSCursor.currentSystem
-        visible = toolbar || (overlay && cursor.map {
-            isSelectionCursor(size: $0.image.size, hotSpot: $0.hotSpot)
-        } == true)
         return visible
     }
 }

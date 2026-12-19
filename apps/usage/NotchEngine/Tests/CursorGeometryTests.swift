@@ -893,13 +893,12 @@ final class CursorGeometryTests: XCTestCase {
         XCTAssertTrue(controller.model.quickSettingsOpen)
     }
 
-    func testScreenshotCursorRequiresCentredCrosshair() {
-        XCTAssertTrue(CaptureUIVisibility.isSelectionCursor(size: CGSize(width: 24, height: 24),
-                                                           hotSpot: CGPoint(x: 12, y: 12)))
-        XCTAssertFalse(CaptureUIVisibility.isSelectionCursor(size: CGSize(width: 24, height: 24),
-                                                            hotSpot: .zero))
-        XCTAssertFalse(CaptureUIVisibility.isSelectionCursor(size: CGSize(width: 9, height: 18),
-                                                            hotSpot: CGPoint(x: 4, y: 9)))
+    func testScreenshotSelectionDoesNotRequireToolbarOrCursorShape() {
+        let screens = [CGSize(width: 1800, height: 1182)]
+        XCTAssertTrue(CaptureUIVisibility.isCaptureSurface(layer: 24, size: screens[0], screens: screens))
+        XCTAssertTrue(CaptureUIVisibility.isCaptureSurface(layer: 1499, size: CGSize(width: 800, height: 90), screens: screens))
+        XCTAssertFalse(CaptureUIVisibility.isCaptureSurface(layer: 0, size: screens[0], screens: screens))
+        XCTAssertFalse(CaptureUIVisibility.isCaptureSurface(layer: 24, size: CGSize(width: 200, height: 100), screens: screens))
     }
 
     func testScreenshotRetainsHoverOnlyUntilCaptureUICloses() throws {
