@@ -117,8 +117,13 @@ struct CompactAIHoverCard: View {
                     .transition(providerTextTransition)
                     .zIndex(1)
             } else {
+                // Each provider owns its price view, just like its captions.
+                // Recreating it on a provider switch triggers the reveal roll
+                // while the outgoing value fades with the rest of the card.
                 RollingPrice(text: reading.value, amount: reading.amount)
+                    .id(snapshot.id)
                     .transition(providerTextTransition)
+                    .zIndex(1)
             }
         }
         .frame(height: 27)
