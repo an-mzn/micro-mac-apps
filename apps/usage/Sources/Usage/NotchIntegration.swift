@@ -14,6 +14,9 @@ final class NotchIntegration: NSObject {
     private var launching = false
     private var terminating = false
     private var observation: NSObjectProtocol?
+    private var terminationObservation: NSObjectProtocol?
+    private var restartWork: DispatchWorkItem?
+    private var restartDelay: TimeInterval = 2
     private var pendingSettings = false
     private var pendingRefresh = false
     var onChange: (() -> Void)?
@@ -77,6 +80,17 @@ final class NotchIntegration: NSObject {
             notification.addObserver(self, selector: #selector(quitRequested(_:)), name: Notification.Name(prefix + "quitUsage"), object: nil)
             notification.addObserver(self, selector: #selector(settingsCommand(_:)), name: Notification.Name(prefix + "settingsCommand"), object: nil)
         }
+        if terminationObservation == nil {
+            terminationObservation = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
+            ) { [weak self] note in
+                guard let self, let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      app.processIdentifier == self.running?.processIdentifier else { return }
+                self.running = nil
+                self.onChange?()
+                self.scheduleRestart()
+            }
+        }
         launching = true
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
@@ -90,12 +104,31 @@ final class NotchIntegration: NSObject {
                 self.launching = false
                 if self.terminating { application?.terminate(); return }
                 self.running = application
+                if application == nil { self.scheduleRestart() }
                 self.onChange?()
             }
         }
     }
 
-    @objc private func engineChanged(_ message: Notification) { onChange?() }
+    /// The overlay is a separate process and may exit during an update or
+    /// after a crash. Retry with backoff while Usage remains open.
+    private func scheduleRestart() {
+        guard !terminating, restartWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.restartWork = nil
+            guard !self.terminating, !self.isRunning else { return }
+            self.start()
+        }
+        restartWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + restartDelay, execute: work)
+        restartDelay = min(30, restartDelay * 2)
+    }
+
+    @objc private func engineChanged(_ message: Notification) {
+        restartDelay = 2
+        onChange?()
+    }
     @objc private func refreshRequested(_ message: Notification) { onRefresh?() }
     @objc private func quitRequested(_ message: Notification) { onQuit?() }
 
@@ -112,6 +145,11 @@ final class NotchIntegration: NSObject {
 
     func stop() {
         terminating = true
+        restartWork?.cancel()
+        restartWork = nil
+        if let terminationObservation {
+            NSWorkspace.shared.notificationCenter.removeObserver(terminationObservation)
+        }
         send("quit")
         running?.terminate()
         if let observation { notification.removeObserver(observation) }
