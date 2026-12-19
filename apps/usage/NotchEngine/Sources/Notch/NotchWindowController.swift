@@ -3,6 +3,38 @@ import SwiftUI
 import Combine
 
 @MainActor
+private enum CaptureUIVisibility {
+    private static var checkedAt: TimeInterval = -.infinity
+    private static var visible = false
+
+    static func isVisible() -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - checkedAt >= 0.15 else { return visible }
+        checkedAt = now
+        let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui")
+            .map(\.processIdentifier))
+        guard !pids.isEmpty,
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                        kCGNullWindowID) as? [[String: Any]] else {
+            visible = false
+            return false
+        }
+        // The visible capture toolbar is at layer 1499. The layer-24
+        // overlay can remain after capture ends, so it cannot hold hover.
+        visible = windows.contains { window in
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
+                  let layer = window[kCGWindowLayer as String] as? Int, layer == 1499,
+                  let alpha = window[kCGWindowAlpha as String] as? Double, alpha > 0,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                  let width = bounds["Width"] as? CGFloat, let height = bounds["Height"] as? CGFloat
+            else { return false }
+            return width >= 100 && height >= 40
+        }
+        return visible
+    }
+}
+
+@MainActor
 final class NotchWindowController {
     let model = NotchViewModel()
     var displayPreference: DisplayPreference = .followActiveWindow
@@ -55,6 +87,11 @@ final class NotchWindowController {
     private var clearHoverWork: DispatchWorkItem?
     private var compactRetractionEndsAt: TimeInterval = 0
     private var quickSettingsCloseWork: DispatchWorkItem?
+    /// Screenshot's visible toolbar and selection overlay are separate from
+    /// its resident process. Only those WindowServer surfaces hold hover.
+    var screenshotIsActive: () -> Bool = { CaptureUIVisibility.isVisible() }
+    private var screenshotSessionActive = false
+
     private var clockTimer: Timer?
     private var cursorTimer: Timer?
     /// Full-screen state on its own, slower beat. See `startWatchingFullScreen`.
@@ -221,6 +258,7 @@ final class NotchWindowController {
     /// When a full-screen app or overlapping window is active on the current space, auto-folds the notch.
     /// When returning to a non-overlapping desktop space with `isAlwaysOn`, restores the unfolded state.
     func handleActiveSpaceOrAppChange() {
+        if screenshotIsActive(), model.isExpanded { cursorMoved(); return }
         if model.quickSettingsActive { return }
         if shouldFoldForActiveAppOrWindow && !model.isPinned {
             if let panel {
@@ -245,6 +283,7 @@ final class NotchWindowController {
     /// A full-screen switch must let an open compact lobe finish retracting
     /// before collapsing the body, even if another fold is already underway.
     func foldForFullScreen() {
+        if screenshotIsActive(), model.isExpanded { cursorMoved(); return }
         if model.quickSettingsActive { return }
         if let peekUntil, peekUntil > Date() { return }
         if visibility == .edgeHover,
@@ -1366,6 +1405,11 @@ final class NotchWindowController {
     }
 
     private func updateInteractiveRects(using evaluation: CursorGeometry? = nil) {
+        if screenshotSessionActive {
+            hostingView?.interactiveRects = []
+            if panel?.ignoresMouseEvents == false { panel?.ignoresMouseEvents = true }
+            return
+        }
         if model.isConcealed {
             hostingView?.interactiveRects = []
             if panel?.ignoresMouseEvents == false { panel?.ignoresMouseEvents = true }
@@ -1547,6 +1591,11 @@ final class NotchWindowController {
     /// moving the system pointer or posting mouse events.
     func cursorMoved(at local: CGPoint) {
         guard let panel, !isOptionDragging, visibility != .hidden else { return }
+        screenshotSessionActive = screenshotIsActive()
+        if screenshotSessionActive {
+            clearHoverWork?.cancel()
+            clearHoverWork = nil
+        }
         if model.quickSettingsActive {
             let geometry = cursorGeometry
             let overGear = geometry.isOverHandle(local)
@@ -1592,7 +1641,8 @@ final class NotchWindowController {
         let wakes = inWake && (concealed ? !mouseButtonHeld() : onPill || bandDwellElapsed())
         let overCell = wasExpanded && geometry.cellIndex(at: local) != nil
         let showingDetails = model.hoveredIndex.map(model.showsDetailedHover(at:)) ?? false
-        let keepsOpen = wakes || overCell || (overTooltip && (visibility != .edgeHover || showingDetails))
+        let keepsOpen = wakes || overCell || (screenshotSessionActive && wasExpanded)
+            || (overTooltip && (visibility != .edgeHover || showingDetails))
         setExpanded(keepsOpen,
                     ignoreAlwaysOn: shouldFoldForActiveAppOrWindow)
         // Opening calls onLook, which may change content, scale or placement
@@ -1607,6 +1657,8 @@ final class NotchWindowController {
         // the stationary cursor poll) can target every ring up to the bezel.
         if model.isExpanded, (wasExpanded || !concealed), let cell = geometry.cellIndex(at: local) {
             target = cell
+        } else if screenshotSessionActive, model.isExpanded, let current = model.hoveredIndex {
+            target = current
         } else if model.isExpanded, let current = model.hoveredIndex,
                   visibility != .edgeHover || model.showsDetailedHover(at: current),
                   let card = geometry.tooltipRect(index: current),
@@ -1639,6 +1691,7 @@ final class NotchWindowController {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.clearHoverWork = nil
+                    if self.screenshotIsActive() { self.cursorMoved(); return }
                     self.clearHoveredCard()
                 }
             }
@@ -1731,6 +1784,11 @@ final class NotchWindowController {
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                if self.screenshotIsActive() {
+                    self.foldWork = nil
+                    self.cursorMoved()
+                    return
+                }
                 let stillHoldsOpen = self.model.isPinned || self.holdsForSession || (self.model.isAlwaysOn && !ignoresAlwaysOn)
                 guard !stillHoldsOpen else {
                     self.foldWork = nil
@@ -2260,7 +2318,7 @@ final class NotchWindowController {
                 guard let self, let panel = self.panel else { return }
                 self.peekWork = nil
                 self.peekUntil = nil
-                if self.model.quickSettingsActive { return }
+                if self.model.quickSettingsActive || self.screenshotIsActive() { return }
                 let stillHoldsOpen = self.model.isPinned || ((self.model.isAlwaysOn || self.holdsForSession) && !(self.foldsForFullScreen && self.isFullScreenActive()))
                 guard !stillHoldsOpen else { return }
                 // Left open if the peek did its job and the pointer is already
