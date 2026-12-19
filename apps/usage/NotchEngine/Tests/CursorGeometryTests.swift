@@ -927,6 +927,35 @@ final class CursorGeometryTests: XCTestCase {
         XCTAssertNil(controller.model.hoveredIndex)
     }
 
+    func testLingeringScreenshotProcessCannotHoldNotchForever() throws {
+        let (controller, _) = try foldedController()
+        defer { controller.stop() }
+        controller.apply(.edgeHover)
+        controller.model.compactAIHover = true
+        controller.model.isExpanded = true
+        controller.model.hoveredIndex = 0
+        var clock: TimeInterval = 10
+        var capturing = true
+        controller.screenshotClock = { clock }
+        controller.screenshotIsActive = { capturing }
+        let outside = CGPoint(x: -500, y: -500)
+        controller.cursorMoved(at: outside)
+        XCTAssertFalse(controller.foldScheduledForTesting)
+        clock += NotchWindowController.maximumScreenshotHold + 1
+        controller.cursorMoved(at: outside)
+        XCTAssertTrue(controller.foldScheduledForTesting)
+        XCTAssertNil(controller.model.hoveredIndex)
+
+        // A genuinely new capture can hold a later hover again.
+        capturing = false
+        controller.cursorMoved(at: outside)
+        capturing = true
+        controller.model.hoveredIndex = 0
+        controller.cursorMoved(at: outside)
+        XCTAssertFalse(controller.foldScheduledForTesting)
+        XCTAssertEqual(controller.model.hoveredIndex, 0)
+    }
+
     /// Drives the actual controller and captures its hosted SwiftUI view
     /// without touching the system pointer or bringing a window forward.
     func testRecordSimulatedHoverRetractions() throws {

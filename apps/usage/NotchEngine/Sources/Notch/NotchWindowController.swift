@@ -60,7 +60,6 @@ final class NotchWindowController {
     var screenshotIsActive: () -> Bool = {
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui")
         guard !apps.isEmpty else { return false }
-        if apps.contains(where: { $0.isActive }) { return true }
         let pids = Set(apps.map(\.processIdentifier))
         // A resident process or a floating screenshot thumbnail does not
         // mean region selection is still active.
@@ -70,10 +69,18 @@ final class NotchWindowController {
             guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],
                   let width = bounds["Width"] as? CGFloat, let height = bounds["Height"] as? CGFloat else { return false }
-            return width >= 300 && height >= 300
+            // Thumbnails and the screenshot editor can remain on screen
+            // after selection. The selection overlay covers a display.
+            return NSScreen.screens.contains { screen in
+                width >= screen.frame.width * 0.8 && height >= screen.frame.height * 0.8
+            }
         }
     }
     private var holdingScreenshotHover = false
+    private var screenshotHoldStarted: TimeInterval?
+    private var screenshotHoldExpired = false
+    var screenshotClock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    static let maximumScreenshotHold: TimeInterval = 120
 
     private var clockTimer: Timer?
     private var cursorTimer: Timer?
@@ -967,7 +974,10 @@ final class NotchWindowController {
     /// One frame: the spring's pull toward where the hand has it, and the
     /// notch drawn where that leaves it — stretched by how fast it is going.
     private func follow(_ link: CADisplayLink) {
-        guard let target = travelTarget, let screen = currentScreen() else { return }
+        guard let target = travelTarget, let screen = currentScreen() else {
+            if settling { finishDrag() }
+            return
+        }
         let track = BorderTrack(width: screen.frame.width, height: screen.frame.height)
         let elapsed = CGFloat(min(max(link.timestamp - (lastTick ?? link.timestamp - link.duration), 0), 1.0 / 30))
         lastTick = link.timestamp
@@ -1555,7 +1565,14 @@ final class NotchWindowController {
     // Not private: tests drive the hover fold through it, the same way they
     // drive the event fold through handleActiveSpaceOrAppChange.
     func cursorMoved() {
-        guard let panel, !isOptionDragging else { return }
+        guard let panel else { return }
+        if isOptionDragging {
+            // Mouse-up can be lost during a Space switch or display removal.
+            // The cursor poll also runs without mouse events, so finish the
+            // drag once the button is actually released.
+            if !mouseButtonHeld(), !settling { endOptionDrag() }
+            return
+        }
         cursorMoved(at: localCursor(in: panel.frame))
     }
 
@@ -1565,13 +1582,25 @@ final class NotchWindowController {
     @discardableResult
     private func retainScreenshotHover() -> Bool {
         let active = screenshotIsActive()
-        guard active, visibility != .hidden, model.isExpanded, model.hoveredIndex != nil else {
+        if !active {
+            screenshotHoldStarted = nil
+            screenshotHoldExpired = false
+        }
+        if active, let started = screenshotHoldStarted,
+           screenshotClock() - started >= Self.maximumScreenshotHold {
+            // A lingering capture process must never hold the notch forever.
+            // Do not reacquire this hold until the capture UI has closed.
+            screenshotHoldExpired = true
+        }
+        guard active, !screenshotHoldExpired, visibility != .hidden,
+              model.isExpanded, model.hoveredIndex != nil else {
             if holdingScreenshotHover {
                 holdingScreenshotHover = false
                 updateInteractiveRects()
             }
             return false
         }
+        if screenshotHoldStarted == nil { screenshotHoldStarted = screenshotClock() }
         holdingScreenshotHover = true
         foldWork?.cancel()
         foldWork = nil
