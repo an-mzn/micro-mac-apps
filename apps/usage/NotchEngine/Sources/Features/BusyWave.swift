@@ -44,13 +44,13 @@ final class GlyphPulseView: NSView {
                     .foregroundStyle(Color.white)
             )
         }
-        let duration: CFTimeInterval? = animates ? (queued ? 0.55 : 1.1) : nil
+        let duration: CFTimeInterval? = animates ? (queued ? 0.28 : 0.36) : nil
         guard duration != animationDuration else { return }
         animationDuration = duration
         layer?.removeAnimation(forKey: "glyphPulse")
         guard let duration else { return }
         let pulse = CABasicAnimation(keyPath: "opacity")
-        pulse.fromValue = 0.0
+        pulse.fromValue = 0.14
         pulse.toValue = 1
         pulse.duration = duration
         pulse.autoreverses = true
