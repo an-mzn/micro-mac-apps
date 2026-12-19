@@ -55,34 +55,6 @@ final class NotchWindowController {
     private var clearHoverWork: DispatchWorkItem?
     private var compactRetractionEndsAt: TimeInterval = 0
     private var quickSettingsCloseWork: DispatchWorkItem?
-    /// Interactive macOS screen selection runs in this system UI process.
-    /// No screen recording or global keyboard monitoring permission is needed.
-    var screenshotIsActive: () -> Bool = {
-        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui")
-        guard !apps.isEmpty else { return false }
-        let pids = Set(apps.map(\.processIdentifier))
-        // A resident process or a floating screenshot thumbnail does not
-        // mean region selection is still active.
-        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                       kCGNullWindowID) as? [[String: Any]] else { return false }
-        return windows.contains { window in
-            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
-                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
-                  let width = bounds["Width"] as? CGFloat, let height = bounds["Height"] as? CGFloat else { return false }
-            // Thumbnails and the screenshot editor can remain on screen
-            // after selection. The selection overlay covers a display.
-            return NSScreen.screens.contains { screen in
-                width >= screen.frame.width * 0.8 && height >= screen.frame.height * 0.8
-            }
-        }
-    }
-    private var holdingScreenshotHover = false
-    private var screenshotHoldStarted: TimeInterval?
-    private var screenshotHoldExpired = false
-    private var screenshotPress: CGPoint?
-    var screenshotClock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
-    static let maximumScreenshotHold: TimeInterval = 120
-
     private var clockTimer: Timer?
     private var cursorTimer: Timer?
     /// Full-screen state on its own, slower beat. See `startWatchingFullScreen`.
@@ -250,7 +222,6 @@ final class NotchWindowController {
     /// When returning to a non-overlapping desktop space with `isAlwaysOn`, restores the unfolded state.
     func handleActiveSpaceOrAppChange() {
         if model.quickSettingsActive { return }
-        if retainScreenshotHover() { return }
         if shouldFoldForActiveAppOrWindow && !model.isPinned {
             if let panel {
                 let local = localCursor(in: panel.frame)
@@ -275,7 +246,6 @@ final class NotchWindowController {
     /// before collapsing the body, even if another fold is already underway.
     func foldForFullScreen() {
         if model.quickSettingsActive { return }
-        if retainScreenshotHover() { return }
         if let peekUntil, peekUntil > Date() { return }
         if visibility == .edgeHover,
            foldWork != nil || hasCompactLobe || compactRetractionRemaining > 0 {
@@ -1396,10 +1366,6 @@ final class NotchWindowController {
     }
 
     private func updateInteractiveRects(using evaluation: CursorGeometry? = nil) {
-        if holdingScreenshotHover {
-            if panel?.ignoresMouseEvents == false { panel?.ignoresMouseEvents = true }
-            return
-        }
         if model.isConcealed {
             hostingView?.interactiveRects = []
             if panel?.ignoresMouseEvents == false { panel?.ignoresMouseEvents = true }
@@ -1503,21 +1469,12 @@ final class NotchWindowController {
         }) {
             mouseMonitors.append(press)
         }
-        if let release = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .rightMouseUp, .otherMouseUp], handler: { [weak self] _ in
-            MainActor.assumeIsolated { self?.pointerReleased() }
-        }) {
-            mouseMonitors.append(release)
-        }
+
     }
 
     /// Not private: tests press inside the band through it.
     func pointerPressed() {
-        if holdingScreenshotHover || (screenshotIsActive() && model.isExpanded && model.hoveredIndex != nil) {
-            screenshotPress = mouseLocation()
-            return
-        }
         if model.quickSettingsOpen, let panel {
-            if screenshotIsActive() { return }
             let local = localCursor(in: panel.frame)
             let geometry = cursorGeometry
             if !geometry.quickSettingsRect.contains(local), !geometry.isOverHandle(local) {
@@ -1529,17 +1486,6 @@ final class NotchWindowController {
         bandClaimedByClick = true
         bandCheck?.cancel()
         bandCheck = nil
-    }
-
-    /// Clicking the screenshot crosshair without dragging dismisses capture
-    /// on macOS. Release the retained hover even if the capture process lingers.
-    func pointerReleased() {
-        guard let start = screenshotPress else { return }
-        screenshotPress = nil
-        let end = mouseLocation()
-        guard hypot(end.x - start.x, end.y - start.y) <= 4 else { return }
-        screenshotHoldExpired = true
-        cursorMoved()
     }
 
     private func resetBand() {
@@ -1597,42 +1543,6 @@ final class NotchWindowController {
         cursorMoved(at: localCursor(in: panel.frame))
     }
 
-    /// While the system capture UI is selecting a region, retain the last
-    /// hovered ring and let the crosshair receive every pointer event.
-    /// A folded notch can still be woken and a ring selected during capture.
-    @discardableResult
-    private func retainScreenshotHover() -> Bool {
-        let active = screenshotIsActive()
-        if !active {
-            screenshotHoldStarted = nil
-            screenshotHoldExpired = false
-            screenshotPress = nil
-        }
-        if active, let started = screenshotHoldStarted,
-           screenshotClock() - started >= Self.maximumScreenshotHold {
-            // A lingering capture process must never hold the notch forever.
-            // Do not reacquire this hold until the capture UI has closed.
-            screenshotHoldExpired = true
-        }
-        guard active, !screenshotHoldExpired, visibility != .hidden,
-              model.isExpanded, model.hoveredIndex != nil else {
-            if holdingScreenshotHover {
-                holdingScreenshotHover = false
-                updateInteractiveRects()
-            }
-            return false
-        }
-        if screenshotHoldStarted == nil { screenshotHoldStarted = screenshotClock() }
-        holdingScreenshotHover = true
-        foldWork?.cancel()
-        foldWork = nil
-        clearHoverWork?.cancel()
-        clearHoverWork = nil
-        setCursor(nil)
-        if panel?.ignoresMouseEvents == false { panel?.ignoresMouseEvents = true }
-        return true
-    }
-
     /// Panel-local input also lets tests exercise the real callback without
     /// moving the system pointer or posting mouse events.
     func cursorMoved(at local: CGPoint) {
@@ -1645,7 +1555,6 @@ final class NotchWindowController {
             updateInteractiveRects(using: geometry)
             return
         }
-        if retainScreenshotHover() { return }
         // Typing in the tasks card: the pointer's wanderings do not fold it.
         // Reaching for another ring is not a wandering, though: that ends the
         // typing and the other card comes up as it always does.
@@ -1730,7 +1639,6 @@ final class NotchWindowController {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.clearHoverWork = nil
-                    if self.retainScreenshotHover() { return }
                     self.clearHoveredCard()
                 }
             }
@@ -1738,7 +1646,7 @@ final class NotchWindowController {
             DispatchQueue.main.asyncAfter(deadline: .now() + hoverGrace, execute: work)
         }
 
-        if !retainScreenshotHover() { updateInteractiveRects(using: geometry) }
+        updateInteractiveRects(using: geometry)
     }
 
     /// **A pointer out past the panel of a folded notch with nothing of a
@@ -1823,7 +1731,6 @@ final class NotchWindowController {
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                if self.retainScreenshotHover() { return }
                 let stillHoldsOpen = self.model.isPinned || self.holdsForSession || (self.model.isAlwaysOn && !ignoresAlwaysOn)
                 guard !stillHoldsOpen else {
                     self.foldWork = nil
@@ -2353,7 +2260,7 @@ final class NotchWindowController {
                 guard let self, let panel = self.panel else { return }
                 self.peekWork = nil
                 self.peekUntil = nil
-                if self.model.quickSettingsActive || self.retainScreenshotHover() { return }
+                if self.model.quickSettingsActive { return }
                 let stillHoldsOpen = self.model.isPinned || ((self.model.isAlwaysOn || self.holdsForSession) && !(self.foldsForFullScreen && self.isFullScreenActive()))
                 guard !stillHoldsOpen else { return }
                 // Left open if the peek did its job and the pointer is already

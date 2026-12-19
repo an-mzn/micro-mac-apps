@@ -96,7 +96,6 @@ final class AutoHideTests: XCTestCase {
         // The stationary-pointer poll and the app-switch callback must see
         // the same simulated pointer as the test, regardless of the real Mac.
         controller.mouseLocation = { CGPoint(x: -100_000, y: -100_000) }
-        controller.screenshotIsActive = { false }
         return controller
     }
 

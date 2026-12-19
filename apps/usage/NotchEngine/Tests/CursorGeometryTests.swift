@@ -711,7 +711,6 @@ final class CursorGeometryTests: XCTestCase {
         controller.model.snapshots = model().snapshots
         controller.foldsForFullScreen = false
         controller.mouseButtonHeld = { false }
-        controller.screenshotIsActive = { false }
         controller.show()
         let frame = try XCTUnwrap(controller.panelFrameForTesting)
         XCTAssertFalse(controller.model.isExpanded)
@@ -894,88 +893,19 @@ final class CursorGeometryTests: XCTestCase {
         XCTAssertTrue(controller.model.quickSettingsOpen)
     }
 
-    func testScreenshotSelectionRetainsHoverUntilCaptureEnds() throws {
+    func testHoverFoldsOnPointerExitWithoutAnOutsideClick() throws {
         let (controller, _) = try foldedController()
         defer { controller.stop() }
         controller.apply(.edgeHover)
         controller.model.compactAIHover = true
         controller.model.isExpanded = true
         controller.model.hoveredIndex = 0
-        var capturing = true
-        controller.screenshotIsActive = { capturing }
-
-        let frame = try XCTUnwrap(controller.panelFrameForTesting)
-        let outside = CGPoint(x: -100, y: -100)
-        let panel = try XCTUnwrap(controller.panelContentViewForTesting?.window)
-        controller.cursorMoved(at: outside)
-        XCTAssertEqual(controller.model.hoveredIndex, 0)
-        XCTAssertTrue(controller.model.isExpanded)
-        XCTAssertFalse(controller.foldScheduledForTesting)
-        XCTAssertTrue(panel.ignoresMouseEvents)
-
-        let g = geometry(controller.model, size: frame.size)
-        let otherRing = g.placement.point(along: controller.model.ringAlong(index: 1, in: controller.model.cellWing),
-                                          across: controller.model.notchDrawnDepth / 2)
-        controller.cursorMoved(at: otherRing)
-        XCTAssertEqual(controller.model.hoveredIndex, 0)
-        controller.foldForFullScreen()
-        XCTAssertTrue(controller.model.isExpanded)
-
-        capturing = false
-        controller.cursorMoved(at: outside)
-        XCTAssertTrue(controller.foldScheduledForTesting)
+        controller.mouseLocation = { CGPoint(x: -500, y: -500) }
+        controller.cursorMoved()
         XCTAssertNil(controller.model.hoveredIndex)
-    }
-
-    func testScreenshotClickReleasesHoverWhileDragKeepsIt() throws {
-        let (controller, _) = try foldedController()
-        defer { controller.stop() }
-        controller.apply(.edgeHover)
-        controller.model.compactAIHover = true
-        controller.model.isExpanded = true
-        controller.model.hoveredIndex = 0
-        controller.screenshotIsActive = { true }
-        var pointer = CGPoint(x: -500, y: -500)
-        controller.mouseLocation = { pointer }
-        let outside = CGPoint(x: -500, y: -500)
-        controller.cursorMoved(at: outside)
-        controller.pointerPressed()
-        pointer.x -= 100
-        controller.pointerReleased()
-        XCTAssertEqual(controller.model.hoveredIndex, 0, "A capture drag retains the hover")
-        controller.pointerPressed()
-        controller.pointerReleased()
-        XCTAssertNil(controller.model.hoveredIndex, "A capture click releases the hover")
         XCTAssertTrue(controller.foldScheduledForTesting)
-    }
-
-    func testLingeringScreenshotProcessCannotHoldNotchForever() throws {
-        let (controller, _) = try foldedController()
-        defer { controller.stop() }
-        controller.apply(.edgeHover)
-        controller.model.compactAIHover = true
-        controller.model.isExpanded = true
-        controller.model.hoveredIndex = 0
-        var clock: TimeInterval = 10
-        var capturing = true
-        controller.screenshotClock = { clock }
-        controller.screenshotIsActive = { capturing }
-        let outside = CGPoint(x: -500, y: -500)
-        controller.cursorMoved(at: outside)
-        XCTAssertFalse(controller.foldScheduledForTesting)
-        clock += NotchWindowController.maximumScreenshotHold + 1
-        controller.cursorMoved(at: outside)
-        XCTAssertTrue(controller.foldScheduledForTesting)
-        XCTAssertNil(controller.model.hoveredIndex)
-
-        // A genuinely new capture can hold a later hover again.
-        capturing = false
-        controller.cursorMoved(at: outside)
-        capturing = true
-        controller.model.hoveredIndex = 0
-        controller.cursorMoved(at: outside)
-        XCTAssertFalse(controller.foldScheduledForTesting)
-        XCTAssertEqual(controller.model.hoveredIndex, 0)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.8))
+        XCTAssertFalse(controller.model.isExpanded)
     }
 
     /// Drives the actual controller and captures its hosted SwiftUI view
@@ -995,7 +925,6 @@ final class CursorGeometryTests: XCTestCase {
                         resetsAt: m.now.addingTimeInterval(86_400))
                 ])
         }
-        controller.screenshotIsActive = { false }
         controller.mouseButtonHeld = { false }
         controller.foldsForFullScreen = false
         var pointer = CGPoint(x: -100_000, y: -100_000)
