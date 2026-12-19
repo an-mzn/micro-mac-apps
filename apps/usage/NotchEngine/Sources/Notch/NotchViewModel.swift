@@ -4,6 +4,8 @@ import Combine
 @MainActor
 final class NotchViewModel: ObservableObject {
     @Published var snapshots: [ProviderSnapshot] = []
+    private var costUpdates: AnyCancellable?
+
     /// Per runtime, so Ollama's relay switching off clears its own readings
     /// and nobody else's.
     private var performances: [String: [String: LocalModelPerformance]] = [:]
@@ -386,6 +388,11 @@ final class NotchViewModel: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     init() {
+        costUpdates = CostModels.anyChange.receive(on: RunLoop.main).sink { [weak self] in
+            guard let self else { return }
+            let refreshed = self.snapshots.map(Costs.decorate)
+            if refreshed != self.snapshots { self.snapshots = refreshed }
+        }
         // Language change leaves snapshots untouched; tick `now` so copy
         // already on screen is redrawn against the new catalog.
         NotificationCenter.default.publisher(for: L10n.didChange)
@@ -1472,7 +1479,7 @@ final class NotchViewModel: ObservableObject {
     }
 
     private var hasResetCredits: Bool {
-        snapshots.contains(where: \.hasAvailableResetCredits)
+        snapshots.contains(where: \.hasDisplayedResetCredits)
     }
 
     func sessionCap(cellCount: Int) -> Int {
@@ -1510,7 +1517,7 @@ final class NotchViewModel: ObservableObject {
                 hasTokenUsage: snapshot.tokenUsage != nil,
                 hasLifetimeWater: snapshot.showsLifetimeWater,
                 hasPlan: snapshot.plan != nil,
-                hasResetCredits: snapshot.hasAvailableResetCredits,
+                hasResetCredits: snapshot.hasDisplayedResetCredits,
                 localModelName: snapshot.localModel?.name,
                 showsLocalPerformance: snapshot.showsLocalPerformance,
                 localLedgerRows: snapshot.localLedgerRowCount,

@@ -54,6 +54,30 @@ final class CodexUsageTests: XCTestCase {
         XCTAssertEqual(result.first?.usedFraction ?? -1, 0.16, accuracy: 0.0001)
     }
 
+    func testAccountRolesFollowReportedWindows() throws {
+        let weeklyOnly = try windows("""
+        {"rate_limit":{"primary_window":null,
+         "secondary_window":{"used_percent":12,"limit_window_seconds":604800}}}
+        """)
+        XCTAssertEqual(CodexUsage.accountWindowIDs(in: weeklyOnly).headline, "secondary")
+        XCTAssertEqual(CodexUsage.accountWindowIDs(in: weeklyOnly).weekly, "secondary")
+        XCTAssertFalse(weeklyOnly.contains { $0.isFiveHour })
+
+        let paid = try windows("""
+        {"rate_limit":{"primary_window":{"used_percent":0,"limit_window_seconds":18000},
+         "secondary_window":{"used_percent":12,"limit_window_seconds":604800}}}
+        """)
+        XCTAssertTrue(paid[0].isFiveHour)
+        XCTAssertEqual(CodexUsage.accountWindowIDs(in: paid).headline, "primary")
+        XCTAssertEqual(CodexUsage.accountWindowIDs(in: paid).weekly, "secondary")
+
+        let monthly = try windows("""
+        {"rate_limit":{"primary_window":{"used_percent":16,"limit_window_seconds":2592000}}}
+        """)
+        XCTAssertFalse(monthly[0].isFiveHour)
+        XCTAssertNil(CodexUsage.accountWindowIDs(in: monthly).weekly)
+    }
+
     func testPaceUsesTheReportedCycleRegardlessOfPlanName() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         for seconds in [18000, 604800, 2592000] {

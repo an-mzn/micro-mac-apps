@@ -378,6 +378,19 @@ enum CodexUsage {
         (try? JSONDecoder().decode(Response.self, from: data))?.plan_type?.nonEmptyPlan
     }
 
+    /// Window roles can change with the account plan. A primary window is
+    /// not necessarily five hours, and a weekly-only response has no primary.
+    static func accountWindowIDs(in windows: [LimitWindow]) -> (headline: String?, weekly: String?) {
+        let main = ["primary", "secondary", "credits"].compactMap { id in
+            windows.first { $0.id == id && $0.group == nil }
+        }
+        let weekly = main.first { window in
+            guard let duration = window.duration else { return false }
+            return abs(duration - 7 * 86_400) < 60
+        }
+        return (main.first?.id, weekly?.id)
+    }
+
     /// Decode the profile endpoint's token statistics.
     static func profileUsage(from data: Data) throws -> CodexTokenUsage {
         do {

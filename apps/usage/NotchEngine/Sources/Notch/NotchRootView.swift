@@ -882,7 +882,7 @@ struct NotchRootView: View {
             hasTokenUsage: snapshot.tokenUsage != nil,
             hasLifetimeWater: snapshot.showsLifetimeWater,
             hasPlan: snapshot.plan != nil,
-            hasResetCredits: snapshot.hasAvailableResetCredits,
+            hasResetCredits: snapshot.hasDisplayedResetCredits,
             localModelName: snapshot.localModel?.name,
             showsLocalPerformance: snapshot.showsLocalPerformance,
             localLedgerRows: snapshot.localLedgerRowCount,

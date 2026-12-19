@@ -40,9 +40,32 @@ struct CompactAllowanceEstimate: Equatable {
     let historicalCycles: Int
     let priceCoverage: Double
 
+    /// Profile buckets cover the account across devices. Boundary days are
+    /// apportioned by elapsed time because the profile has no per-turn times.
+    static func accountTokens(_ usage: CodexTokenUsage, from: Date, to: Date,
+                              calendar: Calendar = .current) -> Double? {
+        guard from < to else { return nil }
+        let buckets = Dictionary(usage.dailyUsageBuckets.map { ($0.startDate, $0.tokens) },
+                                 uniquingKeysWith: { max($0, $1) })
+        var day = calendar.startOfDay(for: from)
+        var total = 0.0
+        var found = false
+        while day < to, let next = calendar.date(byAdding: .day, value: 1, to: day), next > day {
+            let key = CodexTokenUsage.dayKey(for: day, calendar: calendar)
+            if let tokens = buckets[key], tokens >= 0 {
+                let overlap = max(0, min(next, to).timeIntervalSince(max(day, from)))
+                total += Double(tokens) * overlap / next.timeIntervalSince(day)
+                found = true
+            }
+            day = next
+        }
+        return found ? total : nil
+    }
+
     static func calculate(spend: CompactSpendBreakdown, fraction: Double?,
-                          history: [HistoricalAllowanceCapacity], now: Int) -> CompactAllowanceEstimate {
-        let spent = spend.reliableSpend ?? (spend.totalTokens == 0 && fraction == 0 ? 0 : nil)
+                          history: [HistoricalAllowanceCapacity], now: Int,
+                          requiresAccountWideEvidence: Bool = false) -> CompactAllowanceEstimate {
+        var spent = spend.reliableSpend ?? (spend.totalTokens == 0 && fraction == 0 && !requiresAccountWideEvidence ? 0 : nil)
         let comparable = history.filter { $0.usd.isFinite && $0.usd > 0 && $0.fraction >= 0.20 }
         let weighted = comparable.map { sample in
             (usd: sample.usd, weight: sample.fraction * pow(0.5, Double(max(0, now - sample.observedAt)) / (14 * 86_400)))
@@ -53,6 +76,14 @@ struct CompactAllowanceEstimate: Equatable {
             cumulative += sample.weight
             return cumulative >= midpoint
         }?.usd
+        // A quota is account-wide, but local transcripts cover only this Mac.
+        // With no local events, a known historical capacity can estimate other
+        // devices' usage. An empty local index alone cannot establish zero.
+        if requiresAccountWideEvidence,
+           let fraction, fraction.isFinite, fraction > 0, fraction <= 1,
+           let historical {
+            spent = max(spent ?? 0, historical * fraction)
+        }
         var remaining: Double?
         if let fraction, fraction.isFinite, (0...1).contains(fraction) {
             if fraction >= 1 {
@@ -94,6 +125,7 @@ final class CostModel: ObservableObject {
     @Published private(set) var compactEstimate: CompactAllowanceEstimate?
     private var compactUsedFraction: Double?
     private var compactPlan = "unknown"
+    private var compactAccountUsage: CodexTokenUsage?
     @Published private(set) var compactSpendPeriod: CompactSpendPeriod?
     private var compactSpendGeneration = 0
     private var reloadGeneration = 0
@@ -106,6 +138,7 @@ final class CostModel: ObservableObject {
     @Published private(set) var tokenUsage: CodexTokenUsage?
     @Published private(set) var waterCalibration: WaterQueryCalibration?
     @Published private(set) var lifetimeDailySamples: [String: CompactSpendBreakdown] = [:]
+    @Published private(set) var tokenPriceSample: CompactSpendBreakdown = .init()
     @Published private(set) var state: State = .unavailable
     /// False for plans with no rolling limits (credit-based seats): the session
     /// and week views need limit samples, so only month and all-time apply.
@@ -178,11 +211,12 @@ final class CostModel: ObservableObject {
         guard let store, let snap = snapshots.first(where: { $0.id == account.id }) else { return }
         let plan = snap.plan ?? account.planTier ?? "unknown"
         let planKey = account.provider == "codex" ? CodexPlan.catalogKey(plan) : plan
-        if let current = compactSpendPeriod {
-            requestCompactSpend(for: snap.windows.first(where: { $0.id == current.windowID }), plan: planKey)
-        } else if UserDefaults.standard.bool(forKey: "compactAIHover") {
-            requestCompactSpend(for: snap.headline, plan: planKey)
+        let usageChanged = compactAccountUsage != snap.tokenUsage
+        if account.provider == "codex" { compactAccountUsage = snap.tokenUsage }
+        if compactSpendPeriod != nil || UserDefaults.standard.bool(forKey: "compactAIHover") {
+            requestCompactSpend(for: CompactAIHoverCard.compactWindow(for: snap), plan: planKey)
         }
+        if usageChanged && account.provider == "codex" && compactSpendPeriod != nil { refreshCompactSpend() }
         let now = Date()
         let compactReadings: [(CompactSpendPeriod, Double)] = snap.status == .ok ? snap.windows.compactMap { window in
             guard let period = CompactSpendPeriod(window: window, now: now),
@@ -307,6 +341,9 @@ final class CostModel: ObservableObject {
             let done = fresh.presentable()
             let usage = store.tokenUsage()
             let water = account.provider == "codex" && account.billing == .subscription ? store.waterQueryCalibration() : nil
+            let tokenPriceSample = account.provider == "codex"
+                ? store.compactSpendBreakdown(from: 0, to: now, pricer: Pricer(prices: pricer.prices, rate: 1))
+                : CompactSpendBreakdown()
             var dailySamples: [String: CompactSpendBreakdown] = [:]
             if account.provider == "codex" && account.billing == .subscription {
                 let calendar = Calendar.current
@@ -328,6 +365,7 @@ final class CostModel: ObservableObject {
                 if self.tokenUsage != usage { self.tokenUsage = usage }
                 if self.waterCalibration != water { self.waterCalibration = water }
                 if self.lifetimeDailySamples != dailySamples { self.lifetimeDailySamples = dailySamples }
+                if self.tokenPriceSample != tokenPriceSample { self.tokenPriceSample = tokenPriceSample }
             }
         }
     }
@@ -361,6 +399,13 @@ final class CostModel: ObservableObject {
         let through = period.end()
         let fraction = compactUsedFraction
         let plan = compactPlan
+        let requiresAccountWideEvidence = account.provider == "codex"
+        let accountUsage = compactAccountUsage
+        // Prefer this account's model mix. Other local Codex accounts supply
+        // a fallback rate when this account has no priced transcripts.
+        let calibrationStores = requiresAccountWideEvidence
+            ? CostModels.all.filter { $0.account.provider == "codex" && $0.account.id != account.id }.compactMap(\.store_)
+            : []
         let scope: CostStore.ModelScope?
         if account.provider == "antigravity" {
             if period.windowID.hasPrefix("gemini-") { scope = .gemini }
@@ -370,7 +415,27 @@ final class CostModel: ObservableObject {
         Task.detached(priority: .utility) {
             let spend = store.compactSpendBreakdown(from: period.startsAt, to: through, pricer: pricer, scope: scope)
             let history = store.compactHistoricalCapacities(for: period, plan: plan, now: through, pricer: pricer, scope: scope)
-            let estimate = scope != nil && spend.totalTokens == 0 ? nil : CompactAllowanceEstimate.calculate(spend: spend, fraction: fraction, history: history, now: through)
+            var estimate = scope != nil && spend.totalTokens == 0 ? nil : CompactAllowanceEstimate.calculate(spend: spend, fraction: fraction, history: history, now: through, requiresAccountWideEvidence: requiresAccountWideEvidence)
+            if requiresAccountWideEvidence, let accountUsage,
+               let tokens = CompactAllowanceEstimate.accountTokens(accountUsage,
+                    from: Date(timeIntervalSince1970: Double(period.startsAt)),
+                    to: Date(timeIntervalSince1970: Double(through))) {
+                let own = store.compactSpendBreakdown(from: through - 30 * 86_400, to: through, pricer: pricer)
+                let samples = own.reliableSpend != nil ? [own] : calibrationStores.map {
+                    $0.compactSpendBreakdown(from: through - 30 * 86_400, to: through, pricer: pricer)
+                }.filter { $0.reliableSpend != nil }
+                let total = samples.reduce(0) { $0 + $1.totalTokens }
+                if total > 0 {
+                    let rate = samples.reduce(0.0) { $0 + $1.usd } / Double(total)
+                    let accountSpend = tokens * rate
+                    // Local priced events remain a lower bound when a daily
+                    // bucket has not yet been published.
+                    let amount = max(accountSpend, estimate?.spentUSD ?? 0)
+                    let accountBreakdown = CompactSpendBreakdown(usd: amount, pricedTokens: 1, totalTokens: 1)
+                    estimate = CompactAllowanceEstimate.calculate(spend: accountBreakdown, fraction: fraction,
+                        history: history, now: through, requiresAccountWideEvidence: true)
+                }
+            }
             await MainActor.run {
                 guard self.compactSpendGeneration == generation, self.compactSpendPeriod == period else { return }
                 if self.compactEstimate != estimate { self.compactEstimate = estimate }
@@ -404,6 +469,18 @@ enum CostModels {
         CostAccountStore.shared.accounts.compactMap { model(for: $0.id) }
     }
 
+    static func codexTokenRate(preferred: String) -> Double? {
+        let accounts = all.filter { $0.account.provider == "codex" }
+        if let sample = accounts.first(where: { $0.account.id == preferred })?.tokenPriceSample,
+           let cost = sample.reliableSpend, sample.totalTokens > 0 {
+            return cost / Double(sample.totalTokens)
+        }
+        let samples = accounts.map(\.tokenPriceSample).filter { $0.reliableSpend != nil }
+        let tokens = samples.reduce(0) { $0 + $1.totalTokens }
+        guard tokens > 0 else { return nil }
+        return samples.reduce(0.0) { $0 + $1.usd } / Double(tokens)
+    }
+
     static func updateAccount(_ account: CostAccount) {
         byAccount[account.id]?.updateAccount(account)
     }
@@ -422,6 +499,7 @@ enum CostModels {
             m.$compactEstimate.dropFirst().sink { _ in anyChange.send() },
             m.$waterCalibration.dropFirst().sink { _ in anyChange.send() },
             m.$lifetimeDailySamples.dropFirst().sink { _ in anyChange.send() },
+            m.$tokenPriceSample.dropFirst().sink { _ in anyChange.send() },
             m.$rows.dropFirst().sink { _ in anyChange.send() },
             m.$isExpanded.dropFirst().sink { _ in anyChange.send() },
         ]

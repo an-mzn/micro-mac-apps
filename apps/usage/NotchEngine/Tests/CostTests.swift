@@ -197,6 +197,21 @@ final class CostTests: XCTestCase {
         XCTAssertNil(store.compactSpendBreakdown(from: 0, to: 5, pricer: pricer).reliableSpend)
     }
 
+    func testAccountTokenEstimateUsesPublishedDaysAndApportionsBoundaryDays() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1)))
+        let usage = CodexTokenUsage(dailyUsageBuckets: [
+            .init(startDate: "2026-12-01", tokens: 240),
+            .init(startDate: "2026-12-02", tokens: 480)
+        ])
+        let result = CompactAllowanceEstimate.accountTokens(usage, from: start.addingTimeInterval(12 * 3600),
+            to: start.addingTimeInterval(36 * 3600), calendar: calendar)
+        XCTAssertEqual(try XCTUnwrap(result), 360, accuracy: 0.001)
+        XCTAssertNil(CompactAllowanceEstimate.accountTokens(usage, from: start.addingTimeInterval(3 * 86_400),
+            to: start.addingTimeInterval(4 * 86_400), calendar: calendar))
+    }
+
     func testRollingAllowanceLearnsComparableCompletedCycles() throws {
         let now = 5_000_000
         let week = 7 * 86_400
@@ -231,6 +246,12 @@ final class CostTests: XCTestCase {
         let fresh = CompactAllowanceEstimate.calculate(spend: .init(), fraction: 0, history: history, now: now)
         XCTAssertEqual(fresh.spentUSD, 0)
         XCTAssertEqual(fresh.remainingUSD, 1000)
+        let remote = CompactAllowanceEstimate.calculate(spend: .init(), fraction: 0.4, history: history,
+                                                        now: now, requiresAccountWideEvidence: true)
+        XCTAssertEqual(try XCTUnwrap(remote.spentUSD), 400, accuracy: 0.001)
+        let unknown = CompactAllowanceEstimate.calculate(spend: .init(), fraction: 0, history: [],
+                                                         now: now, requiresAccountWideEvidence: true)
+        XCTAssertNil(unknown.spentUSD)
         let early = CompactAllowanceEstimate.calculate(spend: .init(usd: 150, pricedTokens: 100, totalTokens: 100),
                                                       fraction: 0.1, history: history, now: now)
         XCTAssertEqual(early.spentUSD, 150)

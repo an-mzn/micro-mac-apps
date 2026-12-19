@@ -417,6 +417,14 @@ struct ProviderSnapshot: Identifiable, Equatable {
         return credits
     }
 
+    /// The Codex detail card also shows a confirmed zero balance.
+    func displayedResetCredits(at now: Date) -> UsageResetCredits? {
+        if CodexProfile.isCodex(providerID: id) { return resetCredits?.unexpired(at: now) }
+        return availableResetCredits(at: now)
+    }
+
+    var hasDisplayedResetCredits: Bool { displayedResetCredits(at: Date()) != nil }
+
     /// Provider-owned online usage detail, such as DeepSeek's API key/model
     /// breakdown and daily token/cost series.
     var usageDetail: ProviderUsageDetail? = nil

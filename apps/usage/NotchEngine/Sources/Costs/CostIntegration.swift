@@ -73,9 +73,11 @@ enum Costs {
             }
             let matchedTokens = matched.reduce(0) { $0 + $1.1 }
             let matchedCost = matched.reduce(0.0) { $0 + $1.0 }
-            if let lifetimeTokens, lifetimeTokens >= 0,
-               matched.count >= 2, matchedTokens > 0 {
-                let estimate = Double(lifetimeTokens) * matchedCost / Double(matchedTokens)
+            let rate = matched.count >= 2 && matchedTokens > 0
+                ? matchedCost / Double(matchedTokens)
+                : CostModels.codexTokenRate(preferred: snapshot.id)
+            if let lifetimeTokens, lifetimeTokens >= 0, let rate {
+                let estimate = Double(lifetimeTokens) * rate
                 usage.estimatedLifetimeSpendUSD = estimate.isFinite ? estimate : nil
             }
             snapshot.tokenUsage = usage

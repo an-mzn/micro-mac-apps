@@ -22,12 +22,15 @@ struct CompactAIHoverCard: View {
         let readings = readings(for: snapshot)
         let padding: CGFloat = edge.isVertical ? 48 : 56
         let title = (snapshot.displayName as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .light)]).width
-        let columns = readings.map(columnWidth).reduce(0, +) + spacing
         let reset = resetText(for: snapshot, now: now)
-        let resetWidth = reset.map {
-            ($0 as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .light)]).width
-        } ?? 0
-        return CGSize(width: max(size.width, ceil(max(title, columns, resetWidth) + padding)),
+        let firstWidth = max(columnWidth(readings[0]), reset.map(captionWidth) ?? 0)
+        let columns = firstWidth + columnWidth(readings[1]) + spacing
+        let resetWidth = reset.map(captionWidth) ?? 0
+        let countWidth = resetCountText(for: snapshot, now: now).map(captionWidth) ?? 0
+        let resetRowWidth = countWidth > 0
+            ? max(resetWidth, columnWidth(readings[0])) + spacing + max(countWidth, columnWidth(readings[1]))
+            : resetWidth
+        return CGSize(width: max(size.width, ceil(max(title, columns, resetRowWidth) + padding)),
                       height: size.height + (reset == nil ? 0 : 28))
     }
 
@@ -57,15 +60,23 @@ struct CompactAIHoverCard: View {
                                 .fixedSize()
                         }
                     }
-                    .frame(width: Self.columnWidth(reading), alignment: .leading)
+                    .frame(width: index == 0 ? Self.firstColumnWidth(snapshot, now: now) : Self.columnWidth(reading), alignment: .leading)
                 }
             }
             if let countdown = Self.resetText(for: snapshot, now: now) {
                 providerCaption {
-                    Text(countdown)
-                        .font(.system(size: 12, weight: .light))
-                        .foregroundStyle(.white.opacity(0.70))
-                        .fixedSize()
+                    HStack(alignment: .firstTextBaseline, spacing: Self.spacing) {
+                        Text(countdown)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .lineLimit(1)
+                            .frame(width: Self.firstColumnWidth(snapshot, now: now), alignment: .leading)
+                        if let resets = Self.resetCountText(for: snapshot, now: now) {
+                            Text(resets).fixedSize()
+                                .lineLimit(1)
+                        }
+                    }
+                    .font(.system(size: 12, weight: .light))
+                    .foregroundStyle(.white.opacity(0.70))
                 }
                 .padding(.top, 4)
             }
@@ -75,8 +86,8 @@ struct CompactAIHoverCard: View {
                height: Self.size(for: snapshot, edge: edge, now: now).height, alignment: .leading)
         .foregroundStyle(.white)
         .modifier(CompactHoverBackground(edge: edge, enabled: drawsBackground))
-        .task(id: SpendRequestKey(providerID: snapshot.id, period: CompactSpendPeriod(window: snapshot.headline))) {
-            cost?.requestCompactSpend(for: snapshot.headline, plan: snapshot.plan)
+        .task(id: SpendRequestKey(providerID: snapshot.id, period: CompactSpendPeriod(window: Self.compactWindow(for: snapshot)))) {
+            cost?.requestCompactSpend(for: Self.compactWindow(for: snapshot), plan: snapshot.plan)
             if snapshot.headline?.money != nil { prices.refreshIfDue() }
         }
     }
@@ -119,14 +130,35 @@ struct CompactAIHoverCard: View {
         }
     }
 
+    /// A fresh five-hour window often has no published token bucket yet.
+    /// Use the account's weekly window when it has measurable usage instead.
+    static func compactWindow(for snapshot: ProviderSnapshot) -> LimitWindow? {
+        if CodexProfile.isCodex(providerID: snapshot.id), snapshot.headline?.isFiveHour == true,
+           snapshot.headline?.usedFraction == 0, let weekly = snapshot.weeklyLimitWindow,
+           weekly.id != snapshot.headline?.id,
+           (weekly.usedFraction ?? 0) > 0 {
+            return weekly
+        }
+        return snapshot.headline
+    }
+
+    private static func resetCountText(for snapshot: ProviderSnapshot, now: Date) -> String? {
+        guard CodexProfile.isCodex(providerID: snapshot.id),
+              let credits = snapshot.displayedResetCredits(at: now) else { return nil }
+        return credits.availableCount == 1 ? L10n.t("1 reset") : L10n.t("\(credits.availableCount) resets")
+    }
+
     private static func resetText(for snapshot: ProviderSnapshot, now: Date) -> String? {
-        guard let reset = snapshot.headline?.resetsAt else { return nil }
+        guard let reset = compactWindow(for: snapshot)?.resetsAt else { return nil }
         let seconds = max(0, reset.timeIntervalSince(now))
         let hours = Int(seconds / 3_600)
-        if hours >= 24 {
-            return L10n.t("\(hours / 24)d \(hours % 24)h")
+        let countdown = hours >= 24
+            ? L10n.t("\(hours / 24)d \(hours % 24)h")
+            : ResetCopy.countdown(to: reset, now: now) ?? L10n.t("0s")
+        if compactWindow(for: snapshot)?.id != snapshot.headline?.id {
+            return L10n.t("Week · \(countdown)")
         }
-        return ResetCopy.countdown(to: reset, now: now) ?? L10n.t("0s")
+        return countdown
     }
 
     private struct Reading {
@@ -134,6 +166,14 @@ struct CompactAIHoverCard: View {
         let amount: Double?
         let label: String
         var spokenLabel: String?
+    }
+
+    private static func firstColumnWidth(_ snapshot: ProviderSnapshot, now: Date) -> CGFloat {
+        max(columnWidth(readings(for: snapshot)[0]), resetText(for: snapshot, now: now).map(captionWidth) ?? 0)
+    }
+
+    private static func captionWidth(_ text: String) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .light)]).width) + 3
     }
 
     private static func columnWidth(_ reading: Reading) -> CGFloat {
@@ -169,7 +209,7 @@ struct CompactAIHoverCard: View {
             let amounts = PriceTable.shared.dollars(reported.reading)
             return (amounts.spent, amounts.remaining)
         }
-        let period = CompactSpendPeriod(window: snapshot.headline)
+        let period = CompactSpendPeriod(window: compactWindow(for: snapshot))
         let cost = CostModels.model(for: snapshot.id)
         let estimate = period != nil && cost?.compactSpendPeriod == period ? cost?.compactEstimate : nil
         if let estimate, estimate.spentUSD != nil || estimate.remainingUSD != nil {

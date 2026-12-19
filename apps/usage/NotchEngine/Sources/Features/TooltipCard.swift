@@ -1002,9 +1002,9 @@ private struct UsageResetCreditsSection: View {
 
     private var countText: String {
         switch credits.availableCount {
-        case 0: return L10n.t("No unused resets")
-        case 1: return L10n.t("1 unused reset")
-        case let n: return L10n.t("\(n) unused resets")
+        case 0: return L10n.t("No resets")
+        case 1: return L10n.t("1 reset")
+        case let n: return L10n.t("\(n) resets")
         }
     }
 
@@ -1032,26 +1032,28 @@ private struct UsageResetCreditsSection: View {
 
             VStack(alignment: .leading, spacing: 0) {
                 Text(credits.checkedAt == nil
-                     ? L10n.t("Unused resets") : L10n.t("Unused resets (cached)"))
+                     ? L10n.t("Resets") : L10n.t("Resets (cached)"))
                     .font(Typography.cardBody(scale: typographyScale))
                     .fontWeight(.semibold)
                     .foregroundStyle(Palette.textPrimary)
                     .padding(.top, NotchLayout.blockSpacing)
 
-                Text(observedCountText)
-                    .font(Typography.cardBody(scale: typographyScale))
-                    .foregroundStyle(Palette.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .padding(.top, NotchLayout.codexUsageRowGap)
-
-                if let expiryText {
-                    Text(expiryText)
-                        .font(Typography.cardBody(scale: typographyScale))
+                HStack(alignment: .firstTextBaseline, spacing: Design.px(12)) {
+                    Text(observedCountText)
                         .foregroundStyle(secondaryInk)
                         .lineLimit(1)
-                        .padding(.top, NotchLayout.codexUsageRowGap)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    if let expiryText, let expiry = credits.nextExpiry {
+                        Text(expiryText)
+                            .foregroundStyle(expiry.timeIntervalSince(now) <= 4 * 24 * 3600
+                                             ? Color.red : secondaryInk)
+                            .lineLimit(1)
+                            .multilineTextAlignment(.trailing)
+                    }
                 }
+                .font(Typography.cardBody(scale: typographyScale))
+                .padding(.top, NotchLayout.codexUsageRowGap)
             }
             .frame(height: NotchLayout.codexResetCreditsHeight, alignment: .top)
         }
@@ -1096,7 +1098,7 @@ private struct CodexUsageSection: View {
             result.append(CodexMetric(id: "lifetime-spend",
                                       value: usage.estimatedLifetimeSpendUSD.map(MoneyFormat.usd) ?? "—",
                                       label: L10n.t("Lifetime estimated spend"),
-                                      explanation: L10n.t("Estimated API-equivalent value using current model prices and matching days where this account’s local token counts closely agree with its server-reported counts. Historical model usage and prices may differ. This is not your subscription bill.")))
+                                      explanation: L10n.t("Estimated API-equivalent value using current model prices and matching days where available. Otherwise the recent local model mix from other Codex accounts supplies the rate. Historical model usage and prices may differ. This is not your subscription bill.")))
             result.append(CodexMetric(id: "water", value: WaterQueryCalibration.formatWaterAndEnergy(usage.estimatedOnsiteWaterLitres),
                                       label: L10n.t("Lifetime water / energy"),
                                       explanation: L10n.t("Estimated onsite water and total inference electricity, based on local root turns per token (using other Codex accounts if needed) and OpenAI’s means of 0.97 mL and 2.9 Wh per query (Inference Water and Energy Use, December 2026). Indirect water and training are excluded.")))
@@ -1344,7 +1346,7 @@ struct ProviderDetailContent: View {
                                   showsRemaining: showsRemaining,
                                   headerAccessory: headerAccessory)
             if showsExtendedDetail {
-                if let resetCredits = snapshot.availableResetCredits(at: now) {
+                if let resetCredits = snapshot.displayedResetCredits(at: now) {
                     UsageResetCreditsSection(credits: resetCredits, now: now)
                 }
                 if let tokenUsage = snapshot.tokenUsage {
@@ -1430,7 +1432,7 @@ struct TooltipCard: View {
             hasTokenUsage: snapshot.tokenUsage != nil || snapshot.customUsageHistory != nil,
             hasLifetimeWater: snapshot.showsLifetimeWater,
             hasPlan: snapshot.plan != nil,
-            hasResetCredits: snapshot.availableResetCredits(at: now) != nil,
+            hasResetCredits: snapshot.displayedResetCredits(at: now) != nil,
             localModelName: snapshot.localModel?.name,
             showsLocalPerformance: snapshot.showsLocalPerformance,
                 localLedgerRows: snapshot.localLedgerRowCount,

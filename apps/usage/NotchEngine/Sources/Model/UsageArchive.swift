@@ -89,7 +89,16 @@ struct UsageArchive {
             // do it for every Codex profile, not only the default.
             let windows: [LimitWindow]
             if CodexProfile.isCodex(providerID: entry.id) {
-                windows = entry.windows.filter { Self.isLiveCodexWindow($0.id) }
+                windows = entry.windows.filter { window in
+                    guard Self.isLiveCodexWindow(window.id) else { return false }
+                    // Older archives can contain a guessed five-hour label
+                    // without the provider's window length. Wait for a fresh
+                    // reading before showing that limit.
+                    if window.duration == nil && (window.label == "5h limit" || window.label == L10n.t("5h limit")) {
+                        return false
+                    }
+                    return true
+                }
                 if windows.isEmpty { continue }
             } else if entry.id == "deepseek" {
                 // A balance archived before the ring's label was shortened
@@ -107,8 +116,10 @@ struct UsageArchive {
                 fidelity: entry.fidelity,
                 status: .stale(since: entry.fetchedAt),
                 windows: windows,
-                headlineID: entry.headlineID,
-                weeklyID: entry.weeklyID,
+                headlineID: CodexProfile.isCodex(providerID: entry.id)
+                    ? CodexUsage.accountWindowIDs(in: windows).headline ?? entry.headlineID : entry.headlineID,
+                weeklyID: CodexProfile.isCodex(providerID: entry.id)
+                    ? CodexUsage.accountWindowIDs(in: windows).weekly : entry.weeklyID,
                 tokenUsage: entry.tokenUsage,
                 usageDetail: entry.usageDetail
             )

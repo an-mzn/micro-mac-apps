@@ -122,9 +122,8 @@ actor CodexRemoteProvider: UsageProvider {
         return ProviderSnapshot(
             id: id, displayName: displayName, glyph: glyph,
             fidelity: .official, status: .ok, windows: windows,
-            headlineID: "primary",
-            // The weekly ring is the account weekly, never Spark's own weekly.
-            weeklyID: "secondary",
+            headlineID: CodexUsage.accountWindowIDs(in: windows).headline ?? "primary",
+            weeklyID: CodexUsage.accountWindowIDs(in: windows).weekly,
             tokenUsage: profileUsage,
             plan: CodexPlan.displayName(CodexUsage.plan(from: data) ?? account()?.plan),
             resetCredits: await resetCredits
