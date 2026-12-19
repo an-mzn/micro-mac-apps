@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// A render-server animation of the glyph itself. The hosting view stays
-/// stationary while Core Animation fades its green ink in and out.
-struct GreenGlyphPulse: NSViewRepresentable {
+/// stationary while Core Animation fades its white ink into the black notch.
+struct MonochromeGlyphPulse: NSViewRepresentable {
     let glyph: ProviderGlyph
     let customIconFilename: String?
     let animates: Bool
@@ -41,7 +41,7 @@ final class GlyphPulseView: NSView {
             currentFilename = filename
             hosting.rootView = AnyView(
                 ProviderGlyphView(glyph: glyph, customIconFilename: filename, tintsCustomIcon: true)
-                    .foregroundStyle(Color.green)
+                    .foregroundStyle(Color.white)
             )
         }
         let duration: CFTimeInterval? = animates ? (queued ? 0.55 : 1.1) : nil
@@ -50,7 +50,7 @@ final class GlyphPulseView: NSView {
         layer?.removeAnimation(forKey: "glyphPulse")
         guard let duration else { return }
         let pulse = CABasicAnimation(keyPath: "opacity")
-        pulse.fromValue = 0.08
+        pulse.fromValue = 0.0
         pulse.toValue = 1
         pulse.duration = duration
         pulse.autoreverses = true

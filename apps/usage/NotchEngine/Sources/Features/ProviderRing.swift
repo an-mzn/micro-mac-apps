@@ -250,15 +250,16 @@ struct ProviderRing: View {
                     }
                 }
 
-                ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename)
-                    .foregroundStyle(Palette.textPrimary)
-                    .overlay {
-                        if pulsesLogo {
-                            GreenGlyphPulse(glyph: glyph, customIconFilename: customIconFilename,
-                                            animates: !reduceMotion, queued: (activity?.queued ?? 0) > 0)
-                                .allowsHitTesting(false)
-                        }
+                Group {
+                    if pulsesLogo && !reduceMotion {
+                        MonochromeGlyphPulse(glyph: glyph, customIconFilename: customIconFilename,
+                                             animates: true, queued: (activity?.queued ?? 0) > 0)
+                            .allowsHitTesting(false)
+                    } else {
+                        ProviderGlyphView(glyph: glyph, customIconFilename: customIconFilename)
+                            .foregroundStyle(Palette.textPrimary)
                     }
+                }
                     // A spent limit dims its glyph so the ring reads as "waiting".
                     // Under reduce-transparency, boost opacity so it stays legible without low alpha.
                     .opacity(band == .exhausted ? (reduceTransparency ? 0.7 : 0.35) : 1)
