@@ -3,9 +3,16 @@ import SwiftUI
 import Combine
 
 @MainActor
-private enum CaptureUIVisibility {
+enum CaptureUIVisibility {
     private static var checkedAt: TimeInterval = -.infinity
     private static var visible = false
+
+    /// Screenshot uses a centred crosshair, including a custom version with
+    /// coordinates. Arrow and text cursors do not identify a selection.
+    static func isSelectionCursor(size: CGSize, hotSpot: CGPoint) -> Bool {
+        guard (8...64).contains(size.width), abs(size.width - size.height) <= 4 else { return false }
+        return abs(hotSpot.x - size.width / 2) <= 3 && abs(hotSpot.y - size.height / 2) <= 3
+    }
 
     static func isVisible() -> Bool {
         let now = ProcessInfo.processInfo.systemUptime
@@ -19,17 +26,26 @@ private enum CaptureUIVisibility {
             visible = false
             return false
         }
-        // The visible capture toolbar is at layer 1499. The layer-24
-        // overlay can remain after capture ends, so it cannot hold hover.
-        visible = windows.contains { window in
+        // The selection overlay can remain onscreen after capture. It only
+        // identifies a live selection when the system cursor is a crosshair.
+        var toolbar = false
+        var overlay = false
+        for window in windows {
             guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
-                  let layer = window[kCGWindowLayer as String] as? Int, layer == 1499,
+                  let layer = window[kCGWindowLayer as String] as? Int,
                   let alpha = window[kCGWindowAlpha as String] as? Double, alpha > 0,
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],
                   let width = bounds["Width"] as? CGFloat, let height = bounds["Height"] as? CGFloat
-            else { return false }
-            return width >= 100 && height >= 40
+            else { continue }
+            if layer == 1499, width >= 100, height >= 40 { toolbar = true }
+            if layer == 24, NSScreen.screens.contains(where: {
+                width >= $0.frame.width * 0.8 && height >= $0.frame.height * 0.8
+            }) { overlay = true }
         }
+        let cursor = NSCursor.currentSystem
+        visible = toolbar || (overlay && cursor.map {
+            isSelectionCursor(size: $0.image.size, hotSpot: $0.hotSpot)
+        } == true)
         return visible
     }
 }
@@ -1600,7 +1616,7 @@ final class NotchWindowController {
             let geometry = cursorGeometry
             let overGear = geometry.isOverHandle(local)
             model.isHoveringSettings = overGear
-            setCursor(overGear ? .openHand : nil)
+            setCursor(screenshotSessionActive ? nil : overGear ? .openHand : nil)
             updateInteractiveRects(using: geometry)
             return
         }
@@ -1671,7 +1687,7 @@ final class NotchWindowController {
             model.isHoveringSettings = overHandle
         }
         let pointing = Self.wantsPointingHand(isExpanded: model.isExpanded, cellIndex: target)
-        setCursor(overHandle ? .openHand : pointing ? .pointingHand : nil)
+        setCursor(screenshotSessionActive ? nil : overHandle ? .openHand : pointing ? .pointingHand : nil)
 
         panel.allowsKeyboard = model.isExpanded
             && target.map { model.snapshots.indices.contains($0) && model.snapshots[$0].id == TasksProvider.providerID } == true

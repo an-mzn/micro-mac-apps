@@ -893,6 +893,15 @@ final class CursorGeometryTests: XCTestCase {
         XCTAssertTrue(controller.model.quickSettingsOpen)
     }
 
+    func testScreenshotCursorRequiresCentredCrosshair() {
+        XCTAssertTrue(CaptureUIVisibility.isSelectionCursor(size: CGSize(width: 24, height: 24),
+                                                           hotSpot: CGPoint(x: 12, y: 12)))
+        XCTAssertFalse(CaptureUIVisibility.isSelectionCursor(size: CGSize(width: 24, height: 24),
+                                                            hotSpot: .zero))
+        XCTAssertFalse(CaptureUIVisibility.isSelectionCursor(size: CGSize(width: 9, height: 18),
+                                                            hotSpot: CGPoint(x: 4, y: 9)))
+    }
+
     func testScreenshotRetainsHoverOnlyUntilCaptureUICloses() throws {
         let (controller, _) = try foldedController()
         defer { controller.stop() }
