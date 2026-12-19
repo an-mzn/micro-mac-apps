@@ -102,9 +102,9 @@ enum NotchLayout {
     // claim on the eye. Two arcs of equal weight in a 44pt circle read as one
     // confused reading rather than as two limits.
     static let weeklyRingStroke = Design.px(5)
-    /// Inside: centred in the gap between the glyph and the working
-    /// indicator's own arc, which is the only clear band left in there.
-    static let weeklyInsideRadius = Design.px(28)
+    /// Inside: sit just inside the headline track. The working indicator
+    /// temporarily replaces this ring while an agent is active.
+    static let weeklyInsideRadius = ringDiameter / 2 - trackStroke - Design.px(3) - weeklyRingStroke / 2
     /// Outside: past the track, into the margin the notch keeps between a ring
     /// and its bezel. Far enough out not to crowd the track, far enough in that
     /// the bezel is never touched — `NotchLayoutTests` pins both.

@@ -22,16 +22,16 @@ struct CompactAIHoverCard: View {
         let readings = readings(for: snapshot)
         let padding: CGFloat = edge.isVertical ? 48 : 56
         let title = (snapshot.displayName as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .light)]).width
-        let reset = resetText(for: snapshot, now: now)
-        let firstWidth = max(columnWidth(readings[0]), reset.map(captionWidth) ?? 0)
+        let resets = resetRows(for: snapshot, now: now)
+        let firstWidth = max(columnWidth(readings[0]), resets.map(captionWidth).max() ?? 0)
         let columns = firstWidth + columnWidth(readings[1]) + spacing
-        let resetWidth = reset.map(captionWidth) ?? 0
+        let resetWidth = resets.map(captionWidth).max() ?? 0
         let countWidth = resetCountText(for: snapshot, now: now).map(captionWidth) ?? 0
         let resetRowWidth = countWidth > 0
             ? max(resetWidth, columnWidth(readings[0])) + spacing + max(countWidth, columnWidth(readings[1]))
             : resetWidth
         return CGSize(width: max(size.width, ceil(max(title, columns, resetRowWidth) + padding)),
-                      height: size.height + (reset == nil ? 0 : 28))
+                      height: size.height + CGFloat(resets.count) * 28)
     }
 
     private struct SpendRequestKey: Hashable {
@@ -63,16 +63,20 @@ struct CompactAIHoverCard: View {
                     .frame(width: index == 0 ? Self.firstColumnWidth(snapshot, now: now) : Self.columnWidth(reading), alignment: .leading)
                 }
             }
-            if let countdown = Self.resetText(for: snapshot, now: now) {
+            let resets = Self.resetRows(for: snapshot, now: now)
+            if !resets.isEmpty {
                 providerCaption {
-                    HStack(alignment: .firstTextBaseline, spacing: Self.spacing) {
-                        Text(countdown)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .lineLimit(1)
-                            .frame(width: Self.firstColumnWidth(snapshot, now: now), alignment: .leading)
-                        if let resets = Self.resetCountText(for: snapshot, now: now) {
-                            Text(resets).fixedSize()
-                                .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(resets.indices, id: \.self) { index in
+                            HStack(alignment: .firstTextBaseline, spacing: Self.spacing) {
+                                Text(resets[index])
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .lineLimit(1)
+                                    .frame(width: Self.firstColumnWidth(snapshot, now: now), alignment: .leading)
+                                if index == 0, let count = Self.resetCountText(for: snapshot, now: now) {
+                                    Text(count).fixedSize().lineLimit(1)
+                                }
+                            }
                         }
                     }
                     .font(.system(size: 12, weight: .light))
@@ -169,7 +173,21 @@ struct CompactAIHoverCard: View {
     }
 
     private static func firstColumnWidth(_ snapshot: ProviderSnapshot, now: Date) -> CGFloat {
-        max(columnWidth(readings(for: snapshot)[0]), resetText(for: snapshot, now: now).map(captionWidth) ?? 0)
+        max(columnWidth(readings(for: snapshot)[0]), resetRows(for: snapshot, now: now).map(captionWidth).max() ?? 0)
+    }
+
+    private static func resetRows(for snapshot: ProviderSnapshot, now: Date) -> [String] {
+        if let session = snapshot.fiveHourWindow, let weekly = snapshot.weeklyLimitWindow,
+           session.id != weekly.id, let sessionReset = session.resetsAt, let weeklyReset = weekly.resetsAt {
+            func countdown(_ date: Date) -> String {
+                let hours = Int(max(0, date.timeIntervalSince(now)) / 3600)
+                return hours >= 24 ? L10n.t("\(hours / 24)d \(hours % 24)h")
+                    : ResetCopy.countdown(to: date, now: now) ?? L10n.t("0s")
+            }
+            return [L10n.t("5 hours · \(countdown(sessionReset))"),
+                    L10n.t("Week · \(countdown(weeklyReset))")]
+        }
+        return resetText(for: snapshot, now: now).map { [$0] } ?? []
     }
 
     private static func captionWidth(_ text: String) -> CGFloat {

@@ -79,6 +79,7 @@ final class NotchWindowController {
     private var holdingScreenshotHover = false
     private var screenshotHoldStarted: TimeInterval?
     private var screenshotHoldExpired = false
+    private var screenshotPress: CGPoint?
     var screenshotClock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     static let maximumScreenshotHold: TimeInterval = 120
 
@@ -1502,10 +1503,19 @@ final class NotchWindowController {
         }) {
             mouseMonitors.append(press)
         }
+        if let release = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .rightMouseUp, .otherMouseUp], handler: { [weak self] _ in
+            MainActor.assumeIsolated { self?.pointerReleased() }
+        }) {
+            mouseMonitors.append(release)
+        }
     }
 
     /// Not private: tests press inside the band through it.
     func pointerPressed() {
+        if holdingScreenshotHover || (screenshotIsActive() && model.isExpanded && model.hoveredIndex != nil) {
+            screenshotPress = mouseLocation()
+            return
+        }
         if model.quickSettingsOpen, let panel {
             if screenshotIsActive() { return }
             let local = localCursor(in: panel.frame)
@@ -1519,6 +1529,17 @@ final class NotchWindowController {
         bandClaimedByClick = true
         bandCheck?.cancel()
         bandCheck = nil
+    }
+
+    /// Clicking the screenshot crosshair without dragging dismisses capture
+    /// on macOS. Release the retained hover even if the capture process lingers.
+    func pointerReleased() {
+        guard let start = screenshotPress else { return }
+        screenshotPress = nil
+        let end = mouseLocation()
+        guard hypot(end.x - start.x, end.y - start.y) <= 4 else { return }
+        screenshotHoldExpired = true
+        cursorMoved()
     }
 
     private func resetBand() {
@@ -1585,6 +1606,7 @@ final class NotchWindowController {
         if !active {
             screenshotHoldStarted = nil
             screenshotHoldExpired = false
+            screenshotPress = nil
         }
         if active, let started = screenshotHoldStarted,
            screenshotClock() - started >= Self.maximumScreenshotHold {

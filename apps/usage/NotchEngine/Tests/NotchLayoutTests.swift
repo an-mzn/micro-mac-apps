@@ -75,14 +75,13 @@ final class NotchLayoutTests: XCTestCase {
     /// The weekly ring is placed against what is already inside the circle
     /// rather than quoted from the design frame, which draws one ring — so the
     /// clearances are what the test states, not the numbers.
-    func testTheInsideWeeklyRingClearsTheGlyphAndTheWorkingIndicator() {
+    func testTheInsideWeeklyRingClearsTheGlyphAndHeadlineTrack() {
         let outer = NotchLayout.weeklyInsideRadius + NotchLayout.weeklyRingStroke / 2
         let inner = NotchLayout.weeklyInsideRadius - NotchLayout.weeklyRingStroke / 2
         XCTAssertGreaterThan(inner, NotchLayout.glyphSize / 2,
                              "the weekly ring is drawn over the glyph")
-        XCTAssertLessThan(outer,
-                          NotchLayout.activityDiameter / 2 - NotchLayout.activityStroke / 2,
-                          "the weekly ring collides with the working indicator")
+        XCTAssertLessThan(outer, NotchLayout.ringDiameter / 2 - NotchLayout.trackStroke,
+                          "the weekly ring collides with the headline track")
     }
 
     /// The weekly ring's pace tick, edge and all, keeps to the room the ring

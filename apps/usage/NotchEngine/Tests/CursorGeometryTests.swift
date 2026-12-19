@@ -927,6 +927,28 @@ final class CursorGeometryTests: XCTestCase {
         XCTAssertNil(controller.model.hoveredIndex)
     }
 
+    func testScreenshotClickReleasesHoverWhileDragKeepsIt() throws {
+        let (controller, _) = try foldedController()
+        defer { controller.stop() }
+        controller.apply(.edgeHover)
+        controller.model.compactAIHover = true
+        controller.model.isExpanded = true
+        controller.model.hoveredIndex = 0
+        controller.screenshotIsActive = { true }
+        var pointer = CGPoint(x: -500, y: -500)
+        controller.mouseLocation = { pointer }
+        let outside = CGPoint(x: -500, y: -500)
+        controller.cursorMoved(at: outside)
+        controller.pointerPressed()
+        pointer.x -= 100
+        controller.pointerReleased()
+        XCTAssertEqual(controller.model.hoveredIndex, 0, "A capture drag retains the hover")
+        controller.pointerPressed()
+        controller.pointerReleased()
+        XCTAssertNil(controller.model.hoveredIndex, "A capture click releases the hover")
+        XCTAssertTrue(controller.foldScheduledForTesting)
+    }
+
     func testLingeringScreenshotProcessCannotHoldNotchForever() throws {
         let (controller, _) = try foldedController()
         defer { controller.stop() }
