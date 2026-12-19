@@ -568,12 +568,16 @@ private struct LimitWindowRow: View {
                     .padding(.top, NotchLayout.labelToBar)
                 }
 
-                Text("\(window.usedFraction == nil ? "" : fidelity.qualifier)\(window.detail ?? window.summary(showingRemaining: showsRemaining))\(paceText)")
-                    .font(Typography.cardBody(scale: typographyScale))
-                    .foregroundStyle(Palette.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                    .padding(.top, NotchLayout.barToUsed)
+                HStack(spacing: 0) {
+                    Text("\(window.usedFraction == nil ? "" : fidelity.qualifier)\(window.detail ?? window.summary(showingRemaining: showsRemaining))")
+                        .foregroundStyle(Palette.textPrimary)
+                    if showsUsagePace, window.usagePace(now: now) != nil {
+                        paceText
+                    }
+                }
+                .font(Typography.cardBody(scale: typographyScale))
+                .lineLimit(1)
+                .padding(.top, NotchLayout.barToUsed)
             }
         }
     }
