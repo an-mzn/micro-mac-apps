@@ -228,14 +228,13 @@ struct CompactAIHoverCard: View {
         return nil
     }
 
-    /// A subscription price is a billing allocation, not a published
-    /// token allowance. Use a weekly share only when no comparable
-    /// API-equivalent estimate is available, and label it as such.
+    /// The plan price is a reference value, not a published token allowance.
+    /// Apply the observed weekly fraction to that full reference only when
+    /// no comparable API-equivalent estimate is available.
     static func planAllocation(monthlyUSD: Double?, weeklyFraction: Double?) -> (spent: Double, left: Double)? {
         guard let monthlyUSD, monthlyUSD.isFinite, monthlyUSD > 0,
               let weeklyFraction, weeklyFraction.isFinite, (0...1).contains(weeklyFraction) else { return nil }
-        let weekly = monthlyUSD / CostEstimator.weeksPerMonth
-        return (weekly * weeklyFraction, weekly * (1 - weeklyFraction))
+        return (monthlyUSD * weeklyFraction, monthlyUSD * (1 - weeklyFraction))
     }
 
     private static func subscriptionAllocation(for snapshot: ProviderSnapshot) -> (spent: Double, left: Double)? {
@@ -248,7 +247,12 @@ struct CompactAIHoverCard: View {
         if let override = account?.monthlyPrice, override > 0 {
             monthly = PriceTable.shared.dollars(override, currency: PriceTable.shared.currency)
         } else {
-            monthly = PlanCatalog.shared.usd(for: plan)
+            let prices = PriceTable.shared
+            if let local = PlanCatalog.shared.monthly(for: plan, currency: prices.currency, rate: prices.rate) {
+                monthly = prices.dollars(local, currency: prices.currency)
+            } else {
+                monthly = PlanCatalog.shared.usd(for: plan)
+            }
         }
         return planAllocation(monthlyUSD: monthly, weeklyFraction: fraction)
     }
@@ -293,10 +297,10 @@ struct CompactAIHoverCard: View {
             && evidence?.reading.remaining != nil && values.spent == "—"
         return [
             Reading(value: values.spent, amount: amounts.spent, label: planFallback ? L10n.t("Plan spent") : L10n.t("Spent"),
-                    spokenLabel: planFallback ? "Weekly subscription cost allocated by usage" : creditEquivalent ? L10n.t("Credit-equivalent spend") :
+                    spokenLabel: planFallback ? "Monthly plan price scaled by weekly usage, not API spend" : creditEquivalent ? L10n.t("Credit-equivalent spend") :
                         reported ? nil : L10n.t("API-equivalent spend since reset")),
             Reading(value: values.left, amount: amounts.left, label: planFallback ? L10n.t("Plan left") : extraBalance ? L10n.t("Balance") : L10n.t("Left"),
-                    spokenLabel: planFallback ? "Remaining share of weekly subscription cost" : creditEquivalent ? L10n.t("Credit-equivalent allowance left") :
+                    spokenLabel: planFallback ? "Monthly plan price scaled by remaining weekly usage" : creditEquivalent ? L10n.t("Credit-equivalent allowance left") :
                         reported || extraBalance ? nil : L10n.t("Estimated API-equivalent allowance left"))
         ]
     }

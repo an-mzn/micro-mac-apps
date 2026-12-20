@@ -265,7 +265,10 @@ final class CostTests: XCTestCase {
 
     func testPlanAllocationAndEarlyQuotaFallback() throws {
         let allocation = try XCTUnwrap(CompactAIHoverCard.planAllocation(monthlyUSD: 100, weeklyFraction: 0.4))
-        XCTAssertEqual(allocation.spent + allocation.left, 100 / CostEstimator.weeksPerMonth, accuracy: 0.001)
+        XCTAssertEqual(allocation.spent + allocation.left, 100, accuracy: 0.001)
+        let unused = try XCTUnwrap(CompactAIHoverCard.planAllocation(monthlyUSD: 20, weeklyFraction: 0))
+        XCTAssertEqual(unused.spent, 0)
+        XCTAssertEqual(unused.left, 20)
         XCTAssertNil(CompactAIHoverCard.planAllocation(monthlyUSD: nil, weeklyFraction: 0.4))
         XCTAssertNil(CompactAIHoverCard.planAllocation(monthlyUSD: 100, weeklyFraction: .nan))
         let estimate = CompactAllowanceEstimate.calculate(

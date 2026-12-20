@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 import Combine
 
@@ -6,6 +7,39 @@ import Combine
 enum CaptureUIVisibility {
     private static var checkedAt: TimeInterval = -.infinity
     private static var visible = false
+
+    private static var agentCheckedAt: TimeInterval = -.infinity
+    private static var agentRunning = false
+
+    /// screencaptureui is a launch agent and may have neither a registered
+    /// NSRunningApplication nor a WindowServer surface during selection.
+    /// Check the process table as a separate signal, verifying its path.
+    static func captureAgentRunning(now: TimeInterval) -> Bool {
+        guard now - agentCheckedAt >= 0.25 else { return agentRunning }
+        agentCheckedAt = now
+        agentRunning = false
+        var mib = [CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0]
+        var size = 0
+        guard sysctl(&mib, 4, nil, &size, nil, 0) == 0, size > 0 else { return false }
+        var processes = [kinfo_proc](repeating: kinfo_proc(), count: size / MemoryLayout<kinfo_proc>.stride + 64)
+        size = processes.count * MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&mib, 4, &processes, &size, nil, 0) == 0 else { return false }
+        for process in processes.prefix(size / MemoryLayout<kinfo_proc>.stride) {
+            let name = withUnsafePointer(to: process.kp_proc.p_comm) {
+                $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: process.kp_proc.p_comm)) {
+                    String(cString: $0)
+                }
+            }
+            guard name == "screencaptureui" else { continue }
+            var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            if proc_pidpath(process.kp_proc.p_pid, &path, UInt32(path.count)) > 0,
+               String(cString: path) == "/System/Library/CoreServices/screencaptureui.app/Contents/MacOS/screencaptureui" {
+                agentRunning = true
+                break
+            }
+        }
+        return agentRunning
+    }
 
     /// The screenshot toolbar and the full-display selection overlay are
     /// independent. Command-Shift-4 can show only the overlay.
@@ -134,6 +168,7 @@ final class NotchWindowController {
     /// Screenshot's visible toolbar and selection overlay are separate from
     /// its resident process. Only those WindowServer surfaces hold hover.
     var screenshotIsActive: () -> Bool = { CaptureUIVisibility.isVisible() }
+    var usesCaptureAgent = true
     private var screenshotSessionActive = false
     private var screenshotSelectionFinished = false
     private var screenshotHoldUntil: TimeInterval = -.infinity
@@ -182,8 +217,8 @@ final class NotchWindowController {
     }
 
     private func captureHoldActive() -> Bool {
-        let visible = screenshotIsActive()
         let now = captureClock()
+        let visible = screenshotIsActive() || (model.isExpanded && usesCaptureAgent && CaptureUIVisibility.captureAgentRunning(now: now))
         if screenshotSelectionFinished {
             if !visible { screenshotSelectionFinished = false }
             return false

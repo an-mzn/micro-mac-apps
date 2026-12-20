@@ -911,6 +911,7 @@ final class CursorGeometryTests: XCTestCase {
         var capturing = true
         var time: TimeInterval = 100
         controller.captureClock = { time }
+        controller.usesCaptureAgent = false
         controller.screenshotIsActive = { capturing }
         controller.mouseLocation = { CGPoint(x: -500, y: -500) }
         controller.cursorMoved()
@@ -943,6 +944,7 @@ final class CursorGeometryTests: XCTestCase {
         controller.model.hoveredIndex = 0
         var time: TimeInterval = 100
         controller.captureClock = { time }
+        controller.usesCaptureAgent = false
         controller.screenshotIsActive = { false }
         controller.mouseLocation = { CGPoint(x: -500, y: -500) }
 
@@ -968,6 +970,7 @@ final class CursorGeometryTests: XCTestCase {
         var time: TimeInterval = 100
         var capturing = false
         controller.captureClock = { time }
+        controller.usesCaptureAgent = false
         controller.screenshotIsActive = { capturing }
         controller.mouseLocation = { CGPoint(x: -500, y: -500) }
 
@@ -993,6 +996,7 @@ final class CursorGeometryTests: XCTestCase {
         controller.model.compactAIHover = true
         controller.model.isExpanded = true
         controller.model.hoveredIndex = 0
+        controller.usesCaptureAgent = false
         controller.screenshotIsActive = { true }
         controller.mouseLocation = { CGPoint(x: -500, y: -500) }
         controller.cursorMoved()
