@@ -263,6 +263,17 @@ final class CostTests: XCTestCase {
         XCTAssertEqual(CompactAllowanceEstimate.calculate(spend: .init(), fraction: 1, history: history, now: now).remainingUSD, 0)
     }
 
+    func testPlanAllocationAndEarlyQuotaFallback() throws {
+        let allocation = try XCTUnwrap(CompactAIHoverCard.planAllocation(monthlyUSD: 100, weeklyFraction: 0.4))
+        XCTAssertEqual(allocation.spent + allocation.left, 100 / CostEstimator.weeksPerMonth, accuracy: 0.001)
+        XCTAssertNil(CompactAIHoverCard.planAllocation(monthlyUSD: nil, weeklyFraction: 0.4))
+        XCTAssertNil(CompactAIHoverCard.planAllocation(monthlyUSD: 100, weeklyFraction: .nan))
+        let estimate = CompactAllowanceEstimate.calculate(
+            spend: .init(usd: 7.34, pricedTokens: 100, totalTokens: 100),
+            fraction: 0.01, history: [], now: 0, requiresAccountWideEvidence: true)
+        XCTAssertEqual(try XCTUnwrap(estimate.remainingUSD), 726.66, accuracy: 0.001)
+    }
+
     func testMonthlyPriceAcceptsCurrencySymbolsAndPreservesPence() {
         let uk = Locale(identifier: "en_GB")
         XCTAssertEqual(MoneyFormat.parseMonthly("£89", currency: "GBP", locale: uk), 89)

@@ -94,8 +94,14 @@ struct CompactAllowanceEstimate: Equatable {
                 if let historical, let liveCapacity {
                     let liveWeight = min(1, max(0, (fraction - 0.03) / 0.62))
                     capacity = historical * (1 - liveWeight) + liveCapacity * liveWeight
+                } else if let historical {
+                    capacity = historical
+                } else if let spent, spent > 0, fraction > 0 {
+                    // A small rounded quota reading is noisy, but still
+                    // provides a provisional estimate when no history exists.
+                    capacity = spent / fraction
                 } else {
-                    capacity = liveCapacity ?? historical
+                    capacity = liveCapacity
                 }
                 remaining = capacity.map { max(0, $0 * (1 - fraction)) }
             }
@@ -414,7 +420,14 @@ final class CostModel: ObservableObject {
         } else { scope = nil }
         Task.detached(priority: .utility) {
             let spend = store.compactSpendBreakdown(from: period.startsAt, to: through, pricer: pricer, scope: scope)
-            let history = store.compactHistoricalCapacities(for: period, plan: plan, now: through, pricer: pricer, scope: scope)
+            var history = store.compactHistoricalCapacities(for: period, plan: plan, now: through, pricer: pricer, scope: scope)
+            // Other accounts on the same plan can supply a comparable
+            // capacity when this account has no completed priced cycles.
+            if history.isEmpty, requiresAccountWideEvidence {
+                history = calibrationStores.flatMap {
+                    $0.compactHistoricalCapacities(for: period, plan: plan, now: through, pricer: pricer, scope: scope)
+                }
+            }
             var estimate = scope != nil && spend.totalTokens == 0 ? nil : CompactAllowanceEstimate.calculate(spend: spend, fraction: fraction, history: history, now: through, requiresAccountWideEvidence: requiresAccountWideEvidence)
             if requiresAccountWideEvidence, let accountUsage,
                let tokens = CompactAllowanceEstimate.accountTokens(accountUsage,
