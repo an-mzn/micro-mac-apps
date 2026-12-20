@@ -929,6 +929,26 @@ final class CursorGeometryTests: XCTestCase {
         XCTAssertFalse(controller.model.isExpanded, "Capture ending must fold without another click")
     }
 
+    func testPanelPointerTrackingRecoversFromLostMouseUp() throws {
+        let panel = NotchPanel(contentRect: CGRect(x: 0, y: 0, width: 100, height: 100))
+        panel.contentView = NSView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        panel.startsDrag = { _ in true }
+        var clicks = 0
+        panel.onClick = { _ in clicks += 1 }
+        panel.onDrag = { _, _ in }
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: 20, y: 20),
+                modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        panel.sendEvent(try event(.leftMouseDown))
+        XCTAssertEqual(clicks, 0)
+        panel.resetPointerTracking()
+        panel.sendEvent(try event(.leftMouseDown))
+        panel.sendEvent(try event(.leftMouseUp))
+        XCTAssertEqual(clicks, 1)
+    }
+
     func testCaptureAgentCanBeRecognisedWithoutRunningApplicationRegistration() {
         XCTAssertTrue(CaptureUIVisibility.isCaptureOwner(pid: 42, name: "screencaptureui", registered: []))
         XCTAssertTrue(CaptureUIVisibility.isCaptureOwner(pid: 42, name: nil, registered: [42]))

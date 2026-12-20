@@ -24,13 +24,53 @@ final class NotchPanel: NSPanel {
     /// The ⌥-drag ended. Where to persist the offset the drags above moved to.
     var onDragEnd: (() -> Void)?
 
+    private enum PointerTracking {
+        case settings(press: CGPoint, dx: CGFloat, dy: CGFloat)
+        case dragging
+    }
+    private var pointerTracking: PointerTracking?
+
+    /// A Space switch or sleep can discard mouse-up. Never wait in a
+    /// nested event loop for it, and discard stale tracking on recovery.
+    func resetPointerTracking() { pointerTracking = nil }
+
     override func sendEvent(_ event: NSEvent) {
+        if let tracking = pointerTracking {
+            switch event.type {
+            case .leftMouseDragged:
+                switch tracking {
+                case let .settings(press, dx, dy):
+                    let x = dx + event.deltaX, y = dy + event.deltaY
+                    if hypot(x, y) >= 3 {
+                        pointerTracking = .dragging
+                        onDragStart?()
+                        onDrag?(x, y)
+                    } else {
+                        pointerTracking = .settings(press: press, dx: x, dy: y)
+                    }
+                case .dragging:
+                    onDrag?(event.deltaX, event.deltaY)
+                }
+                return
+            case .leftMouseUp:
+                pointerTracking = nil
+                switch tracking {
+                case let .settings(press, _, _): onClick?(press)
+                case .dragging: onDragEnd?()
+                }
+                return
+            case .leftMouseDown:
+                pointerTracking = nil
+                if case .dragging = tracking { onDragEnd?() }
+            default: break
+            }
+        }
         if event.type == .leftMouseDown,
            !event.modifierFlags.contains(.option),
            startsDrag?(event.locationInWindow) == true,
            contentView?.hitTest(event.locationInWindow) != nil,
            onDrag != nil {
-            trackSettingsPress(event)
+            pointerTracking = .settings(press: event.locationInWindow, dx: 0, dy: 0)
             return
         }
 
@@ -69,46 +109,8 @@ final class NotchPanel: NSPanel {
             }
             return
         }
+        pointerTracking = .dragging
         onDragStart?()
-        trackOptionDrag()
-    }
-
-    private func trackSettingsPress(_ press: NSEvent) {
-        var dx: CGFloat = 0
-        var dy: CGFloat = 0
-        while let event = nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
-            if event.type == .leftMouseUp {
-                onClick?(press.locationInWindow)
-                return
-            }
-            dx += event.deltaX
-            dy += event.deltaY
-            if hypot(dx, dy) >= 3 {
-                onDragStart?()
-                onDrag?(dx, dy)
-                trackOptionDrag()
-                return
-            }
-        }
-    }
-
-    /// Blocks on this window's own event stream until the button lifts, the
-    /// standard AppKit pattern for a custom drag started from `mouseDown`.
-    /// Never falls through to `onClick` on release: an ⌥-drag is a distinct
-    /// gesture from the start, not a click that grew into one, so there is
-    /// nothing to reinterpret once the button comes up.
-    private func trackOptionDrag() {
-        while let event = nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
-            switch event.type {
-            case .leftMouseDragged:
-                onDrag?(event.deltaX, event.deltaY)
-            case .leftMouseUp:
-                onDragEnd?()
-                return
-            default:
-                return
-            }
-        }
     }
 
     init(contentRect: NSRect) {

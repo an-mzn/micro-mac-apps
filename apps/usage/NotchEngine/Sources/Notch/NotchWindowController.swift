@@ -162,6 +162,7 @@ final class NotchWindowController {
     var assignedScreen: NSScreen?
     private var cancellables = Set<AnyCancellable>()
     private var mouseMonitors: [Any] = []
+    private var cursorUpdateWork: DispatchWorkItem?
     private var clearHoverWork: DispatchWorkItem?
     private var compactRetractionEndsAt: TimeInterval = 0
     private var quickSettingsCloseWork: DispatchWorkItem?
@@ -532,6 +533,17 @@ final class NotchWindowController {
             }
             .store(in: &cancellables)
 
+        // WindowServer can discard ordering and mouse-up during sleep,
+        // display sleep or a locked session. Reattach the visible panel.
+        Publishers.Merge3(
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification),
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidWakeNotification),
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidBecomeActiveNotification)
+        )
+        .receive(on: RunLoop.main)
+        .sink { [weak self] _ in self?.recoverAfterWake() }
+        .store(in: &cancellables)
+
         NSWorkspace.shared.notificationCenter.publisher(
             for: NSWorkspace.activeSpaceDidChangeNotification
         )
@@ -645,7 +657,39 @@ final class NotchWindowController {
         hostingView?.needsDisplay = true
     }
 
+    func recoverAfterWake() {
+        guard visibility != .hidden, let panel else { return }
+        panel.resetPointerTracking()
+        if isOptionDragging { finishDrag() }
+        resetBand()
+        foldWork?.cancel()
+        foldWork = nil
+        clearHoverWork?.cancel()
+        clearHoverWork = nil
+        relocate()
+        if !overlaid {
+            panel.alphaValue = 1
+            if !Runtime.isUnderTest { panel.orderFrontRegardless() }
+        }
+        cursorMoved()
+    }
+
+    private func queueCursorUpdate() {
+        guard cursorUpdateWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.cursorUpdateWork = nil
+                self.cursorMoved()
+            }
+        }
+        cursorUpdateWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.016, execute: work)
+    }
+
     func stop() {
+        cursorUpdateWork?.cancel()
+        cursorUpdateWork = nil
         setPointing(false)
         quickSettingsCloseWork?.cancel()
         quickSettingsCloseWork = nil
@@ -1630,8 +1674,12 @@ final class NotchWindowController {
     private func startWatchingFullScreen() {
         let poll = Timer(timeInterval: Self.fullScreenPollInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.foldsForFullScreen else { return }
-                self.handleActiveSpaceOrAppChange()
+                guard let self else { return }
+                if self.visibility != .hidden, !self.overlaid, let panel = self.panel, !panel.isVisible,
+                   !Runtime.isUnderTest {
+                    self.recoverAfterWake()
+                }
+                if self.foldsForFullScreen { self.handleActiveSpaceOrAppChange() }
             }
         }
         RunLoop.main.add(poll, forMode: .common)
@@ -1655,7 +1703,7 @@ final class NotchWindowController {
 
         let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
         let handler: (NSEvent) -> Void = { [weak self] _ in
-            MainActor.assumeIsolated { self?.cursorMoved() }
+            MainActor.assumeIsolated { self?.queueCursorUpdate() }
         }
         if let global = NSEvent.addGlobalMonitorForEvents(matching: events, handler: handler) {
             mouseMonitors.append(global)
