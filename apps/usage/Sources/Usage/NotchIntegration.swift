@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import CryptoKit
 import UsageCore
 
@@ -17,6 +18,11 @@ final class NotchIntegration: NSObject {
     private var terminationObservation: NSObjectProtocol?
     private var restartWork: DispatchWorkItem?
     private var restartDelay: TimeInterval = 2
+    private var watchdog: Timer?
+    private var heartbeatObservation: NSObjectProtocol?
+    private var lastHeartbeat = ProcessInfo.processInfo.systemUptime
+    private var lastWatchdogTick = ProcessInfo.processInfo.systemUptime
+    private var launchStarted = ProcessInfo.processInfo.systemUptime
     private var pendingSettings = false
     private var pendingRefresh = false
     var onChange: (() -> Void)?
@@ -65,7 +71,9 @@ final class NotchIntegration: NSObject {
     }
 
     func start() {
-        guard available, !launching, running?.isTerminated != false else { return }
+        guard available, !terminating else { return }
+        startWatchdog()
+        guard !launching, running?.isTerminated != false else { return }
         if observation == nil {
             observation = notification.addObserver(forName: Notification.Name(prefix + "ready"),
                                                    object: nil, queue: .main) { [weak self] _ in
@@ -92,6 +100,8 @@ final class NotchIntegration: NSObject {
             }
         }
         launching = true
+        launchStarted = ProcessInfo.processInfo.systemUptime
+        lastHeartbeat = launchStarted
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
         configuration.addsToRecentItems = false
@@ -108,6 +118,46 @@ final class NotchIntegration: NSObject {
                 self.onChange?()
             }
         }
+    }
+
+    private func startWatchdog() {
+        guard watchdog == nil else { return }
+        heartbeatObservation = notification.addObserver(
+            forName: Notification.Name(prefix + "heartbeat"), object: nil, queue: .main
+        ) { [weak self] note in
+            guard let self, let pid = note.userInfo?["pid"] as? Int,
+                  pid == Int(self.running?.processIdentifier ?? -1) else { return }
+            self.lastHeartbeat = ProcessInfo.processInfo.systemUptime
+        }
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkHelper() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        watchdog = timer
+    }
+
+    /// A background helper can exit without a Workspace termination
+    /// notification. Check its actual executable and heartbeat independently.
+    private func checkHelper() {
+        guard !terminating else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastWatchdogTick > 20 { lastHeartbeat = now; launchStarted = now }
+        lastWatchdogTick = now
+        if launching {
+            if now - launchStarted < 30 { return }
+            launching = false
+        }
+        if let app = running {
+            let pid = app.processIdentifier
+            var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            let exists = proc_pidpath(pid, &path, UInt32(path.count)) > 0
+                && String(cString: path) == bundleURL.appendingPathComponent("Contents/MacOS/Codenotch").path
+            if exists, now - lastHeartbeat < 35 { return }
+            if exists { app.forceTerminate() }
+            running = nil
+        }
+        onChange?()
+        scheduleRestart()
     }
 
     /// The overlay is a separate process and may exit during an update or
@@ -145,6 +195,9 @@ final class NotchIntegration: NSObject {
 
     func stop() {
         terminating = true
+        watchdog?.invalidate()
+        watchdog = nil
+        if let heartbeatObservation { notification.removeObserver(heartbeatObservation) }
         restartWork?.cancel()
         restartWork = nil
         if let terminationObservation {

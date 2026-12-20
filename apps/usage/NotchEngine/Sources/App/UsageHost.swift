@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Combine
 
 /// The parent Usage app owns launch, visibility and updates. Keep the
@@ -11,6 +12,7 @@ final class UsageHost {
     private let center = DistributedNotificationCenter.default()
     private var observers: [NSObjectProtocol] = []
     private var parentTimer: Timer?
+    private var heartbeatTimer: Timer?
     var enabled = UsageHost.initiallyEnabled
     var onVisibility: ((Bool) -> Void)?
     var onSettings: (() -> Void)?
@@ -63,11 +65,20 @@ final class UsageHost {
         let arguments = ProcessInfo.processInfo.arguments
         if let index = arguments.firstIndex(of: "--usage-parent-pid"), arguments.indices.contains(index + 1),
            let pid = Int32(arguments[index + 1]) {
-            parentTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
-                if NSRunningApplication(processIdentifier: pid)?.isTerminated != false {
-                    NSApp.terminate(nil)
-                }
+            let parentCheck = Timer(timeInterval: 5, repeats: true) { _ in
+                // LaunchServices can temporarily omit background apps after
+                // wake. Only exit when the parent process really is gone.
+                if kill(pid, 0) == -1 && errno == ESRCH { NSApp.terminate(nil) }
             }
+            RunLoop.main.add(parentCheck, forMode: .common)
+            parentTimer = parentCheck
+            let heartbeat = Timer(timeInterval: 10, repeats: true) { _ in
+                DistributedNotificationCenter.default().postNotificationName(
+                    Notification.Name("com.an-mzn.usage.notch.heartbeat"), object: nil,
+                    userInfo: ["pid": Int(ProcessInfo.processInfo.processIdentifier)], options: .deliverImmediately)
+            }
+            RunLoop.main.add(heartbeat, forMode: .common)
+            heartbeatTimer = heartbeat
         }
         onMenuStyle?(HostPreferencesBridge.read()?.menuStyle == "detailed")
         post("ready")
