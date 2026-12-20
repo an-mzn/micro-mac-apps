@@ -928,6 +928,36 @@ final class CursorGeometryTests: XCTestCase {
         XCTAssertFalse(controller.model.isExpanded, "Capture ending must fold without another click")
     }
 
+    func testCaptureAgentCanBeRecognisedWithoutRunningApplicationRegistration() {
+        XCTAssertTrue(CaptureUIVisibility.isCaptureOwner(pid: 42, name: "screencaptureui", registered: []))
+        XCTAssertTrue(CaptureUIVisibility.isCaptureOwner(pid: 42, name: nil, registered: [42]))
+        XCTAssertFalse(CaptureUIVisibility.isCaptureOwner(pid: 43, name: "Finder", registered: [42]))
+    }
+
+    func testSelectionStaysOpenWhenCaptureAgentPublishesNoWindow() throws {
+        let (controller, _) = try foldedController()
+        defer { controller.stop() }
+        controller.apply(.edgeHover)
+        controller.model.compactAIHover = true
+        controller.model.isExpanded = true
+        controller.model.hoveredIndex = 0
+        var time: TimeInterval = 100
+        controller.captureClock = { time }
+        controller.screenshotIsActive = { false }
+        controller.mouseLocation = { CGPoint(x: -500, y: -500) }
+
+        controller.screenshotShortcutStarted()
+        time += 15
+        controller.cursorMoved()
+        XCTAssertEqual(controller.model.hoveredIndex, 0)
+        XCTAssertTrue(controller.model.isExpanded)
+        XCTAssertFalse(controller.foldScheduledForTesting)
+
+        controller.screenshotSelectionEnded()
+        XCTAssertNil(controller.model.hoveredIndex)
+        XCTAssertTrue(controller.foldScheduledForTesting)
+    }
+
     func testScreenshotShortcutAndTemporarySurfaceGapsKeepHoverOpen() throws {
         let (controller, _) = try foldedController()
         defer { controller.stop() }

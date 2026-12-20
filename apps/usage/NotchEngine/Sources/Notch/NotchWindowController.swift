@@ -17,17 +17,23 @@ enum CaptureUIVisibility {
         }
     }
 
+    /// The capture UI is a launch agent. It is not always returned by
+    /// NSRunningApplication, even while its windows are on screen.
+    static func isCaptureOwner(pid: pid_t, name: String?, registered: Set<pid_t>) -> Bool {
+        registered.contains(pid) || name?.lowercased() == "screencaptureui"
+    }
+
     /// Mouse events use global Quartz coordinates, as do window bounds.
     /// A toolbar click changes capture options and must keep the hold.
     static func isSelectionPoint(_ point: CGPoint) -> Bool {
         let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui")
             .map(\.processIdentifier))
-        guard !pids.isEmpty,
-              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                        kCGNullWindowID) as? [[String: Any]] else { return false }
         var selection = false
         for window in windows {
-            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  isCaptureOwner(pid: pid, name: window[kCGWindowOwnerName as String] as? String, registered: pids),
                   let layer = window[kCGWindowLayer as String] as? Int,
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.contains(point)
@@ -46,8 +52,7 @@ enum CaptureUIVisibility {
         checkedAt = now
         let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui")
             .map(\.processIdentifier))
-        guard !pids.isEmpty,
-              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                         kCGNullWindowID) as? [[String: Any]] else {
             visible = false
             return false
@@ -58,7 +63,8 @@ enum CaptureUIVisibility {
         // process's full-screen surface independently of its layer.
         visible = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.screencaptureui")
             .contains(where: \.isActive) || windows.contains { window in
-            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  isCaptureOwner(pid: pid, name: window[kCGWindowOwnerName as String] as? String, registered: pids),
                   let layer = window[kCGWindowLayer as String] as? Int,
                   (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],
@@ -131,15 +137,48 @@ final class NotchWindowController {
     private var screenshotSessionActive = false
     private var screenshotSelectionFinished = false
     private var screenshotHoldUntil: TimeInterval = -.infinity
+    private var selectionShortcutUntil: TimeInterval = -.infinity
+    private var selectionButtonDown = false
+    private var selectionSawSurface = false
+    private var captureInputTimer: Timer?
+    private var shortcutWasDown = false
     /// Short gaps occur while WindowServer replaces the selection surface.
     /// The shortcut also arrives before the first capture window is visible.
     var captureClock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
 
-    func screenshotShortcutStarted() {
+    func screenshotShortcutStarted(selection: Bool = true) {
         guard model.isExpanded else { return }
         screenshotSelectionFinished = false
         screenshotHoldUntil = captureClock() + 2
+        // System hotkeys are sometimes consumed before AppKit receives them,
+        // and the capture launch agent may not publish a visible window.
+        // Keep Command-Shift-4 latched until selection completes or cancels.
+        if selection, selectionShortcutUntil <= captureClock() {
+            selectionShortcutUntil = captureClock() + 120
+            selectionButtonDown = false
+            selectionSawSurface = false
+        }
         cursorMoved()
+    }
+
+    private func checkCaptureInput() {
+        guard model.isExpanded else { shortcutWasDown = false; return }
+        let flags = CGEventSource.flagsState(.combinedSessionState)
+        let shortcut = flags.contains([.maskCommand, .maskShift])
+            && CGEventSource.keyState(.combinedSessionState, key: 21)
+        if shortcut && !shortcutWasDown { screenshotShortcutStarted() }
+        shortcutWasDown = shortcut
+        guard selectionShortcutUntil > captureClock() else { return }
+        if CGEventSource.keyState(.combinedSessionState, key: 53) {
+            screenshotSelectionEnded()
+            return
+        }
+        let down = NSEvent.pressedMouseButtons & 1 != 0
+        if selectionButtonDown && !down {
+            screenshotSelectionEnded()
+        } else if down {
+            selectionButtonDown = true
+        }
     }
 
     private func captureHoldActive() -> Bool {
@@ -149,8 +188,14 @@ final class NotchWindowController {
             if !visible { screenshotSelectionFinished = false }
             return false
         }
-        if visible { screenshotHoldUntil = now + 0.7 }
-        return visible || now < screenshotHoldUntil
+        if visible {
+            screenshotHoldUntil = now + 0.7
+            if selectionShortcutUntil > now { selectionSawSurface = true }
+        } else if selectionSawSurface && now >= screenshotHoldUntil {
+            selectionShortcutUntil = -.infinity
+            selectionSawSurface = false
+        }
+        return visible || now < screenshotHoldUntil || now < selectionShortcutUntil
     }
 
     /// The overlay can outlive a click or drag. Stop holding as soon as
@@ -158,6 +203,9 @@ final class NotchWindowController {
     func screenshotSelectionEnded() {
         screenshotSelectionFinished = true
         screenshotHoldUntil = -.infinity
+        selectionShortcutUntil = -.infinity
+        selectionButtonDown = false
+        selectionSawSurface = false
         cursorMoved()
     }
 
@@ -571,6 +619,8 @@ final class NotchWindowController {
         foldWork?.cancel()
         cursorTimer?.invalidate()
         cursorTimer = nil
+        captureInputTimer?.invalidate()
+        captureInputTimer = nil
         fullScreenTimer?.invalidate()
         fullScreenTimer = nil
         fullScreenFollowUp?.cancel()
@@ -1560,6 +1610,14 @@ final class NotchWindowController {
         RunLoop.main.add(poll, forMode: .common)
         cursorTimer = poll
 
+        // Poll only key/button state while expanded. System screenshot
+        // shortcuts can bypass AppKit's global key monitor entirely.
+        let captureInput = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkCaptureInput() }
+        }
+        RunLoop.main.add(captureInput, forMode: .common)
+        captureInputTimer = captureInput
+
         let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
         let handler: (NSEvent) -> Void = { [weak self] _ in
             MainActor.assumeIsolated { self?.cursorMoved() }
@@ -1577,8 +1635,15 @@ final class NotchWindowController {
         // underneath, which still gets it: the folded panel only takes clicks
         // on the pill itself. Only the global monitor is needed for that.
         let presses: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        if let press = NSEvent.addGlobalMonitorForEvents(matching: presses, handler: { [weak self] _ in
-            MainActor.assumeIsolated { self?.pointerPressed() }
+        if let press = NSEvent.addGlobalMonitorForEvents(matching: presses, handler: { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if event.type == .leftMouseDown, self.selectionShortcutUntil > self.captureClock() {
+                    self.selectionButtonDown = true
+                } else if !self.screenshotSessionActive {
+                    self.pointerPressed()
+                }
+            }
         }) {
             mouseMonitors.append(press)
         }
@@ -1594,7 +1659,7 @@ final class NotchWindowController {
             }
             let flags = event.modifierFlags.intersection([.command, .shift, .control, .option])
             guard flags.contains([.command, .shift]), [21, 23].contains(event.keyCode) else { return }
-            MainActor.assumeIsolated { self?.screenshotShortcutStarted() }
+            MainActor.assumeIsolated { self?.screenshotShortcutStarted(selection: event.keyCode == 21) }
         }
         if let shortcut = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: captureShortcut) {
             mouseMonitors.append(shortcut)
@@ -1607,9 +1672,12 @@ final class NotchWindowController {
         }
         if let release = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp, handler: { [weak self] event in
             MainActor.assumeIsolated {
-                guard let self, self.screenshotSessionActive, let point = event.cgEvent?.location,
-                      CaptureUIVisibility.isSelectionPoint(point) else { return }
-                self.screenshotSelectionEnded()
+                guard let self, self.screenshotSessionActive else { return }
+                if self.selectionShortcutUntil > self.captureClock(), self.selectionButtonDown {
+                    self.screenshotSelectionEnded()
+                } else if let point = event.cgEvent?.location, CaptureUIVisibility.isSelectionPoint(point) {
+                    self.screenshotSelectionEnded()
+                }
             }
         }) {
             mouseMonitors.append(release)
