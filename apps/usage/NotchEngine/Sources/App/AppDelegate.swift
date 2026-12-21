@@ -656,7 +656,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .sink { presence in
                     if UsageHost.managed {
                         NSApp.setActivationPolicy(.accessory)
-                        if HostPreferencesBridge.read()?.menuStyle == "detailed" { statusItem.show() }
+                        if HostPreferencesBridge.read().map({ $0.menuBarVisible && $0.menuStyle == "detailed" }) == true { statusItem.show() }
                         else { statusItem.hide() }
                     } else {
                         NSApp.setActivationPolicy(presence.activationPolicy)

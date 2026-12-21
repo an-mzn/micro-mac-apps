@@ -56,7 +56,7 @@ final class UsageHost {
                     case "settings": self.onSettings?()
                     case "refresh": self.onRefresh?()
                     case "profiles": self.onProfiles?()
-                    case "settingsState": self.onMenuStyle?(HostPreferencesBridge.read()?.menuStyle == "detailed")
+                    case "settingsState": self.onMenuStyle?(HostPreferencesBridge.read().map { $0.menuBarVisible && $0.menuStyle == "detailed" } ?? false)
                     default: NSApp.terminate(nil)
                     }
                 }
@@ -80,7 +80,7 @@ final class UsageHost {
             RunLoop.main.add(heartbeat, forMode: .common)
             heartbeatTimer = heartbeat
         }
-        onMenuStyle?(HostPreferencesBridge.read()?.menuStyle == "detailed")
+        onMenuStyle?(HostPreferencesBridge.read().map { $0.menuBarVisible && $0.menuStyle == "detailed" } ?? false)
         post("ready")
     }
 

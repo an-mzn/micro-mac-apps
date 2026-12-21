@@ -68,9 +68,6 @@ private enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// Marked "New" in the sidebar: a feature that has just arrived.
-    var isNew: Bool { self == .codedock }
-
     /// The provider's own logo, for the sections that are one provider's
     /// settings; nil for the app's own sections, which use a symbol.
     var logo: ProviderGlyph? {
@@ -238,15 +235,6 @@ private struct SettingsSidebarRow: View {
                     .font(.system(size: 13, weight: isSelected ? .medium : .regular))
                     .foregroundStyle(.white.opacity(isSelected ? 0.95 : isHovered ? 0.92 : 0.78))
                     .lineLimit(1)
-                if section.isNew {
-                    Text(L10n.t("New"))
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1.5)
-                        .background(Capsule().fill(section.tint.opacity(0.9)))
-                        .fixedSize()
-                }
                 Spacer(minLength: 4)
                 // A newer version waiting — see `Updater.pending`.
                 if badge {

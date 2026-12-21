@@ -1239,6 +1239,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func hostSettingsState() -> HostPreferencesState {
         var state = HostPreferencesState()
         state.notchEnabled = notch.enabled
+        state.showsMenuBar = UserDefaults.standard.object(forKey: "showsMenuBar") as? Bool ?? true
         state.launchAtLogin = launchAtLoginEnabled
         state.refreshMinutes = config.minutes
         state.showsLogo = config.menuShowsLogo != false
@@ -1285,7 +1286,7 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func publishHostSettings() {
         let state = hostSettingsState()
-        item.isVisible = state.menuStyle != "detailed" || !notch.isRunning
+        item.isVisible = state.menuBarVisible && (state.menuStyle != "detailed" || !notch.isRunning)
         notch.publishSettings(state)
     }
 
@@ -1296,6 +1297,8 @@ final class UsageMenu: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "notchEnabled":
             notch.enabled = flag
             if flag { notch.start() }
+        case "showsMenuBar":
+            UserDefaults.standard.set(flag, forKey: "showsMenuBar")
         case "launchAtLogin":
             do {
                 if flag { try SMAppService.mainApp.register() }

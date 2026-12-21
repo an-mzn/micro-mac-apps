@@ -86,6 +86,13 @@ struct HostMenuPreferences: View {
 struct HostGeneralPreferences: View {
     @ObservedObject var host: HostPreferencesModel
     var body: some View {
+        Toggle("Show in menu bar", isOn: Binding(
+            get: { host.state.menuBarVisible },
+            set: { host.send("showsMenuBar", value: String($0)) }
+        ))
+        Text("Reopen Usage from Applications to change settings when the menu bar item is hidden.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
         Toggle("Launch at login", isOn: host.flag(\.launchAtLogin, action: "launchAtLogin"))
         Picker("Background refresh", selection: host.interval) {
             ForEach([5, 10, 15, 30, 60, 120], id: \.self) { minutes in

@@ -19,6 +19,8 @@ struct HostPreferencesState: Codable, Equatable {
     }
 
     var notchEnabled = true
+    var showsMenuBar: Bool? = nil
+    var menuBarVisible: Bool { showsMenuBar ?? true }
     var launchAtLogin = false
     var refreshMinutes = 15
     var menuStyle = "usage"
