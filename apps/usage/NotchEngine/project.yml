@@ -69,8 +69,8 @@ targets:
         # notch is ambient, but the *app* still has to be findable: without a
         # Dock tile there is nothing to click to open it, nothing in Cmd-Tab,
         # and no obvious way to reach settings or quit.
-        CFBundleName: Usage Helper
-        CFBundleDisplayName: Usage Helper
+        CFBundleName: Usage
+        CFBundleDisplayName: Usage
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations:
           - en

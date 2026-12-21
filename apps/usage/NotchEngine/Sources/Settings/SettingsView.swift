@@ -60,7 +60,7 @@ private enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .customEndpoints: return L10n.t("Custom Endpoints")
         case .remoteHosts:    return L10n.t("Remote Hosts")
         case .appearance:    return L10n.t("Appearance")
-        case .codedock:      return "Codedock"
+        case .codedock:      return "Dock chat"
         case .notifications: return L10n.t("Notifications")
         case .costs:         return L10n.t("Costs")
         case .tasks:         return L10n.t("Tasks")
@@ -509,6 +509,7 @@ private extension AnyTransition {
 /// are the one section long enough on their own to want somewhere apart from
 /// everything else.
 struct SettingsView: View {
+    @AppStorage("notchRevealAtCursor") private var revealAtCursor = false
     @ObservedObject var preferences: Preferences
     let providers: () -> [ProviderSummary]
     var phoneLinkPairing: PhoneLinkPairing?
@@ -1301,6 +1302,13 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
+                if preferences.notchEdge.isVertical {
+                    Toggle("Reveal where the cursor reaches the edge", isOn: $revealAtCursor)
+                    Text("Opens at the cursor on the middle 80% of the selected edge. Choose Reveal at edge above to keep it hidden until needed.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
                 // Offered only where there is a glass to choose. Below macOS 26
                 // the choice has one possible answer, and a picker that cannot
                 // be moved is worse than no picker at all.
@@ -1917,15 +1925,7 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            // An ordinary row here, not a bar pinned across every pane —
-            // that cost every pane a strip of height for one line that only
-            // ever matters on this one, and "blocking the UI" is exactly
-            // what an unrelated pane earns for it.
-            Section {
-                Text(SettingsView.authorCredit)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
+
         }
         .formStyle(.grouped)
     }
@@ -2005,7 +2005,6 @@ struct SettingsView: View {
         "\(Int((scale * 100).rounded()))%"
     }
 
-    static let authorCredit = "Referenced CodeNotch by Vinz"
 
     /// The band across the top of the panel that the traffic lights sit in.
     ///

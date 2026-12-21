@@ -103,7 +103,9 @@ enum L10n {
     }
 
     private static func branded(_ text: String) -> String {
-        UsageHost.managed ? text.replacingOccurrences(of: "Codenotch", with: "Usage") : text
+        text.replacingOccurrences(of: "Codenotch", with: "Usage", options: .caseInsensitive)
+            .replacingOccurrences(of: "Codedock", with: "Dock chat")
+            .replacingOccurrences(of: "from hivinz.com", with: "from the Usage project")
     }
 
     static func apply(_ language: AppLanguage) {

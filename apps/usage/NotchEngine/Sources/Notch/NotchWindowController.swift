@@ -1835,6 +1835,25 @@ final class NotchWindowController {
             if !mouseButtonHeld(), !settling { endOptionDrag() }
             return
         }
+        // Anchor once per reveal so moving onto a ring does not move the panel.
+        if !model.isExpanded, visibility != .hidden, model.edge.isVertical,
+           UserDefaults.standard.bool(forKey: "notchRevealAtCursor"),
+           let screen = currentScreen() {
+            let pointer = NSEvent.mouseLocation
+            let frame = screen.frame
+            let edgeX = model.edge == .right ? frame.maxX : frame.minX
+            if abs(pointer.x - edgeX) <= 3,
+               pointer.y >= frame.minY + frame.height * 0.1,
+               pointer.y <= frame.maxY - frame.height * 0.1 {
+                setExpanded(true, ignoreAlwaysOn: shouldFoldForActiveAppOrWindow)
+                let wing = model.cellWing(in: model.wings)
+                let firstRing = model.ringAlong(index: 0, in: wing, spacing: model.cellSpacing)
+                let panelHeight = model.panelSize(cellCount: model.snapshots.count).height
+                model.alongOffset = frame.midY - pointer.y + panelHeight / 2 - firstRing
+                relocate(on: screen)
+                updateInteractiveRects()
+            }
+        }
         cursorMoved(at: localCursor(in: panel.frame))
     }
 

@@ -1779,11 +1779,6 @@ final class AntigravityFallbackTests: XCTestCase {
     }
 }
 
-final class AuthorCreditTests: XCTestCase {
-    func testPlainTextReferenceNamesOriginalCreator() {
-        XCTAssertEqual(SettingsView.authorCredit, "Referenced CodeNotch by Vinz")
-    }
-}
 
 /// Where the app shows itself, apart from the notch. Only one of the three has
 /// a Dock tile, and only one makes a menu bar item — get either mapping wrong
