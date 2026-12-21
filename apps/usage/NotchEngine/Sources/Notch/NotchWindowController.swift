@@ -1911,7 +1911,8 @@ final class NotchWindowController {
         let wakes = inWake && (concealed ? !mouseButtonHeld() : onPill || bandDwellElapsed())
         let overCell = wasExpanded && geometry.cellIndex(at: local) != nil
         let showingDetails = model.hoveredIndex.map(model.showsDetailedHover(at:)) ?? false
-        let keepsOpen = wakes || overCell || (screenshotSessionActive && wasExpanded)
+        let keepsOpen = wakes || overCell || holdsOpenAlongScreenEdge(at: local)
+            || (screenshotSessionActive && wasExpanded)
             || (overTooltip && (visibility != .edgeHover || showingDetails))
         setExpanded(keepsOpen,
                     ignoreAlwaysOn: shouldFoldForActiveAppOrWindow)
@@ -1970,6 +1971,19 @@ final class NotchWindowController {
         }
 
         updateInteractiveRects(using: geometry)
+    }
+
+    /// The activation zone is limited to 80%, but an open notch stays put
+    /// while the pointer travels anywhere along the same display edge.
+    private func holdsOpenAlongScreenEdge(at local: CGPoint) -> Bool {
+        guard model.isExpanded, model.edge.isVertical,
+              UserDefaults.standard.bool(forKey: "notchRevealAtCursor"),
+              let panel, let screen = currentScreen() else { return false }
+        let point = CGPoint(x: panel.frame.minX + local.x,
+                            y: panel.frame.maxY - local.y)
+        let edgeX = model.edge == .right ? screen.frame.maxX : screen.frame.minX
+        return abs(point.x - edgeX) <= 3
+            && point.y >= screen.frame.minY && point.y <= screen.frame.maxY
     }
 
     /// **A pointer out past the panel of a folded notch with nothing of a
