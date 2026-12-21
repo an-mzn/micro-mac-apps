@@ -684,7 +684,10 @@ final class NotchWindowController {
             }
         }
         cursorUpdateWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.016, execute: work)
+        // Keep coalescing high-rate mouse events, at the display's cadence
+        // rather than imposing a 60Hz ceiling on ProMotion displays.
+        let refreshRate = max(60, currentScreen()?.maximumFramesPerSecond ?? 60)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / Double(refreshRate), execute: work)
     }
 
     func stop() {
@@ -754,7 +757,7 @@ final class NotchWindowController {
         )
 
         if let panel {
-            panel.setFrame(frame, display: true)
+            if panel.frame != frame { panel.setFrame(frame, display: true) }
         } else {
             let panel = NotchPanel(contentRect: frame)
             // Held at once so its style is on it before SwiftUI first draws.
@@ -1869,7 +1872,7 @@ final class NotchWindowController {
         if model.quickSettingsActive {
             let geometry = cursorGeometry
             let overGear = geometry.isOverHandle(local)
-            model.isHoveringSettings = overGear
+            if model.isHoveringSettings != overGear { model.isHoveringSettings = overGear }
             setCursor(screenshotSessionActive ? nil : overGear ? .openHand : nil)
             updateInteractiveRects(using: geometry)
             return
@@ -1982,7 +1985,10 @@ final class NotchWindowController {
         let point = CGPoint(x: panel.frame.minX + local.x,
                             y: panel.frame.maxY - local.y)
         let edgeX = model.edge == .right ? screen.frame.maxX : screen.frame.minX
-        return abs(point.x - edgeX) <= 3
+        // The reveal strip reaches 18pt inward. Allow a little extra room
+        // while open so hand jitter cannot fold and immediately re-anchor it.
+        let inward = model.edge == .right ? edgeX - point.x : point.x - edgeX
+        return (-1...24).contains(inward)
             && point.y >= screen.frame.minY && point.y <= screen.frame.maxY
     }
 
@@ -2071,6 +2077,11 @@ final class NotchWindowController {
                 if self.captureHoldActive() {
                     self.foldWork = nil
                     self.cursorMoved()
+                    return
+                }
+                if let panel = self.panel,
+                   self.holdsOpenAlongScreenEdge(at: self.localCursor(in: panel.frame)) {
+                    self.foldWork = nil
                     return
                 }
                 let stillHoldsOpen = self.model.isPinned || self.holdsForSession || (self.model.isAlwaysOn && !ignoresAlwaysOn)
