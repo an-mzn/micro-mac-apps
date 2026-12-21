@@ -85,6 +85,9 @@ final class PriceTable: ObservableObject {
         formatter.locale = Locale(identifier: "en_US")
         formatter.numberStyle = .currency
         formatter.currencyCode = displayCurrency
+        // The formatter's US locale otherwise retains its dollar symbol
+        // for some currencies even after currencyCode changes.
+        formatter.currencySymbol = ["GBP": "£", "USD": "$", "EUR": "€"][displayCurrency] ?? displayCurrency + " "
         let value = amount * rate
         formatter.minimumFractionDigits = value < 10 ? 2 : 0
         formatter.maximumFractionDigits = value < 10 ? 2 : 0

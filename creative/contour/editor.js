@@ -239,6 +239,33 @@ function canAddShapes(count) {
   return false;
 }
 
+function constrainDrag(dx, dy) {
+  const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+  if (angle % 4 === 0) return [dx, 0];
+  if (angle % 2 === 0) return [0, dy];
+  const step = (Math.abs(dx) + Math.abs(dy)) / 2;
+  return [Math.sign(dx) * step, Math.sign(dy) * step];
+}
+
+function snapMove(original, dx, dy, constrained) {
+  const x = original.type === 'line' ? (original.x + original.x2) / 2 : original.x;
+  const y = original.type === 'line' ? (original.y + original.y2) / 2 : original.y;
+  const offsetX = view.x + view.width / 2 - x - dx;
+  const offsetY = view.y + view.height / 2 - y - dy;
+  const tolerance = 6 * view.width / canvas.getBoundingClientRect().width;
+  const snapX = Math.abs(offsetX) <= tolerance && (!constrained || dx !== 0);
+  const snapY = Math.abs(offsetY) <= tolerance && (!constrained || dy !== 0);
+
+  if (constrained && dx && dy) {
+    const slope = Math.sign(dy / dx);
+    if (snapX && (!snapY || Math.abs(offsetX) <= Math.abs(offsetY))) {
+      return [dx + offsetX, dy + offsetX * slope];
+    }
+    if (snapY) return [dx + offsetY * slope, dy + offsetY];
+  }
+  return [dx + (snapX ? offsetX : 0), dy + (snapY ? offsetY : 0)];
+}
+
 function updateGesture(event) {
   const distance = Math.hypot(event.clientX-gesture.clientX,event.clientY-gesture.clientY);
   if (!gesture.dragged && distance < 3) return;
@@ -258,11 +285,12 @@ function updateGesture(event) {
   }
 
   if (event.shiftKey && (originals.length || tool === 'line')) {
-    if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
-    else dx = 0;
+    [dx, dy] = constrainDrag(dx, dy);
   }
 
   if (originals.length) {
+    const {original} = originals.find(({shape}) => shape === gesture.target);
+    [dx, dy] = snapMove(original, dx, dy, event.shiftKey);
     if (event.altKey) {
       for (const {shape, original} of originals) Object.assign(shape, original);
       if (distance >= 3 && canAddShapes(originals.length)) {
@@ -346,6 +374,12 @@ canvas.addEventListener('contextmenu', event => {
 document.addEventListener('pointerdown', event => {
   if (event.target !== $('menu')) $('menu').hidden = true;
 });
+const arrowDirections = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1]
+};
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.isComposing || $('save-script-dialog').open ||
       event.target.closest('textarea,input,select,[contenteditable]')) return;
@@ -385,6 +419,17 @@ document.addEventListener('keydown', event => {
   }
 
   if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (Object.hasOwn(arrowDirections, event.key) && selection.size && mode === 'drawing' &&
+      !gesture && $('menu').hidden) {
+    event.preventDefault();
+    const [x, y] = arrowDirections[event.key];
+    const step = event.shiftKey ? 10 : 1;
+    rememberEdit(snapshotDrawing());
+    for (const shape of selection) Object.assign(shape, translateShape(shape, x * step, y * step));
+    render();
+    return;
+  }
+
   if (event.key === 'Escape') {
     if (!$('menu').hidden) {
       $('menu').hidden = true;
@@ -513,9 +558,7 @@ function resizeCanvas(width, height) {
   view.x = (referenceWidth - width) / 2;
   view.y = (referenceHeight - height) / 2;
   $('selection').setAttribute('viewBox', [view.x, view.y, width, height].join(' '));
-  const ratio = width / height;
-  canvas.parentElement.style.setProperty('--ratio', ratio);
-  canvas.parentElement.style.setProperty('--frame-width', 'calc(max(260px, 100dvh - 265px) * ' + ratio + ')');
+  canvas.parentElement.style.setProperty('--ratio', width / height);
   render();
 }
 

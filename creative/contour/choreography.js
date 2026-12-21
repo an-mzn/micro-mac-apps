@@ -56,9 +56,11 @@ function ringEase(progress) {
 function withReturn(outbound) {
   const hold = {...outbound.at(-1), t:turnFrame/fps};
   const contactRadius = outbound.find(key => key.t === orbitStart/fps).r;
+  const lastAligned = outbound.findLast(key => key.t < orbitStart/fps);
+  const returnStackWeight = key => openingStackWeight(key.t < orbitStart/fps ? key.r : lastAligned.r);
   const reversal = outbound.slice(0,-1).reverse().map(key => {
     const t = returnTime(key.t);
-    if (t <= recollectionTime) return {...key, t};
+    if (t <= recollectionTime) return key.orbit ? {...key, t, stackWeight:returnStackWeight(key)} : {...key, t};
     // Move the rim inward as the gathered satellites shrink.
     const u = Math.min(1,(t-recollectionTime)/closingDuration);
     const radius = releaseRadius+(restingRadius-releaseRadius)*ringEase(u);
@@ -66,12 +68,8 @@ function withReturn(outbound) {
     const beadProgress = Math.min(1,(t-recollectionTime)/beadClosingDuration);
     // Match the incoming shrink rate at contact, then taper to zero on the rim.
     const shrink = ease(beadProgress)+beadClosingDuration*beadProgress*(1-beadProgress)**2;
-    // Reduce magnetic pull independently of the fully opaque outline.
-    const magneticWeight = (1-beadProgress)**4;
     const r = contactRadius*(1-shrink);
-    // Narrow the bead's stroke with its radius so both fit inside the ring stroke.
-    const strokeScale = Math.min(1,r/3);
-    return {...key, t, orbit:{...key.orbit, radius, angle:0}, r, magneticWeight, strokeScale};
+    return {...key, t, orbit:{...key.orbit, radius, angle:0}, r, stackWeight:returnStackWeight(key), ...beadJoin(r)};
   });
   return [...outbound,hold,...reversal];
 }
@@ -89,7 +87,15 @@ const rimRadii = Array.from({length:orbitEnd+1}, (_,frame) => {
   if (frame <= orbitStart) return restingRadius+(releaseRadius-restingRadius)*ringEase(frame/orbitStart);
   return 214+.47*settledWeight(frame)+spreadRimCorrection(frame);
 });
-circle("ring", withReturn(rimRadii.map((r,frame) => ({t:frame/fps, ...center, r}))));
+// Sample the contraction at the same times as the bead to keep it on the rim.
+const ringKeys = rimRadii.flatMap((r,frame) => {
+  if (frame >= orbitStart) return [{t:frame/fps, ...center, r}];
+  return Array.from({length:orbitSamplesPerFrame}, (_,step) => {
+    const sampleFrame = frame+step/orbitSamplesPerFrame;
+    return {t:sampleFrame/fps, ...center, r:rimRadiusAt(sampleFrame)};
+  });
+});
+circle("ring", withReturn(ringKeys));
 
 function rimRadiusAt(frame) {
   const firstFrame = Math.floor(frame);
@@ -106,6 +112,18 @@ function ease(value) {
   return u*u*(3-2*u);
 }
 
+// Keep the smallest bead inside the rim stroke as it emerges or recedes.
+function beadJoin(radius) {
+  return {
+    strokeScale:Math.min(1,radius/3),
+    magneticWeight:ease(radius/8)
+  };
+}
+
+function openingStackWeight(radius) {
+  return ease((radius-30)/11.4);
+}
+
 function openingBead(frame) {
   const growthStart = .484*fps;
   const rim = rimRadiusAt(frame);
@@ -114,12 +132,16 @@ function openingBead(frame) {
   // Carry the bead's growth into distribution without easing to a stop first.
   const growth = Math.max(0,(frame-growthStart)/(orbitStart-growthStart));
   const radius = 22*opening+19.4*growth*growth;
-  // Join the bead to the ring before the overlapping outlines add stack pressure.
-  const stackWeight = ease((radius-30)/11.4);
-  const magneticWeight = ease(radius/18)*(.4+.6*stackWeight);
+  const releaseWeight = openingStackWeight(radius);
+  const join = beadJoin(radius);
+  // Keep the emergence from the stroke, then ease the aligned stack into
+  // full magnetic strength as it approaches distribution.
+  const blend = ease((radius-4)/14);
+  const openingWeight = ease(radius/18)*(.4+.6*releaseWeight);
+  const magneticWeight = join.magneticWeight+(openingWeight-join.magneticWeight)*blend;
   return {
     ...onRim(0,frame),
-    r:radius, opacity:1, holeScale:0, stackWeight, magneticWeight
+    r:radius, opacity:1, stackWeight:0, strokeScale:join.strokeScale, magneticWeight
   };
 }
 
@@ -152,8 +174,10 @@ function distribute(slot, frame) {
   const startRadius = openingBead(orbitStart).r;
   const radius = startRadius+(targetRadius-startRadius)*Math.sqrt(spread);
   const angle = heading+slot*slotAngle*spread;
-  const holeScale = ease((frame-orbitStart)/10);
-  return {...onRim(angle,frame), r:radius, opacity:1, holeScale};
+  // Introduce stack pressure as the aligned outlines begin to separate.
+  const stackWeight = openingStackWeight(openingBead(orbitStart-1/orbitSamplesPerFrame).r)
+    * ease((frame-orbitStart)/4);
+  return {...onRim(angle,frame), r:radius, opacity:1, stackWeight, magneticWeight:1};
 }
 
 function settledPose(slot, frame) {

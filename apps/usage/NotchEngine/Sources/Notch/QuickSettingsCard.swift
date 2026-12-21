@@ -212,7 +212,7 @@ struct QuickSettingsCard: View {
             .font(.system(size: 10))
             .foregroundStyle(.white.opacity(0.6))
             ForEach(accounts, id: \.id) { account in
-                let values = CompactAIHoverCard.dollarValues(for: account)
+                let amounts = CompactAIHoverCard.dollarAmounts(for: account)
                 HStack(spacing: 6) {
                     HStack(spacing: 5) {
                         ProviderGlyphView(glyph: account.glyph, customIconFilename: account.customIconFilename, size: 13)
@@ -223,8 +223,8 @@ struct QuickSettingsCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Text(account.headline?.usedFraction.map { "\(Percent.text(for: $0))%" } ?? "—")
                         .frame(width: 36, alignment: .trailing)
-                    Text(values.spent).frame(width: 64, alignment: .trailing)
-                    Text(values.left).frame(width: 64, alignment: .trailing)
+                    Text(amounts.spent.map(prices.displayUSD) ?? "—").frame(width: 64, alignment: .trailing)
+                    Text(amounts.left.map(prices.displayUSD) ?? "—").frame(width: 64, alignment: .trailing)
                 }
                 .font(.system(size: 11))
                 .monospacedDigit()

@@ -24,7 +24,8 @@ The script editor's reference lists the keyframe fields and easing options. Scri
 | Redo drawing edit | ⇧⌘Z, Ctrl+Shift+Z, or Ctrl+Y |
 | Select, circle, or line tool | V, C, or L |
 | Copy or paste selected shapes in the current editor | ⌘C or ⌘V (Ctrl+C or Ctrl+V) |
-| Constrain a move or a new line to one axis | Shift-drag |
+| Snap a move or a new line to the nearest 45° | Shift-drag |
+| Move selected shapes by 1 or 10 canvas pixels | Arrow keys or Shift + arrow keys |
 | Duplicate and move the selection | Option-drag (Alt-drag) |
 | Delete selected shapes | Backspace or Delete |
 | Clear selection, cancel a drag, or close the context menu | Esc |

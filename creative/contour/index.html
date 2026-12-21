@@ -85,8 +85,8 @@
 <textarea id="script" aria-label="JavaScript choreography" spellcheck="false" autocapitalize="off"></textarea>
 <div class="help">
 <p id="status" role="status"></p>
-<p>Drag from the centre to draw a circle. Use V to drag shapes. Drag from empty space to box-select, or Shift-click to add or remove shapes. Hold Shift to constrain the drag horizontally or vertically. Hold Option (Alt) and drag to duplicate.</p>
-<p>V to select, C for circle, L for line, Backspace to delete. ⌘C and ⌘V copy and paste. ⌘Z to undo, Space to play or pause, and Esc to clear selection.</p>
+<p>Drag from the centre to draw a circle. Use V to drag shapes. Drag from empty space to box-select, or Shift-click to add or remove shapes. Hold Shift to snap moves and new lines to 45° increments. Drag a shape near a canvas centerline to align its center. Hold Option (Alt) and drag to duplicate.</p>
+<p>V to select, C for circle, L for line, Backspace to delete. Arrow keys move selected shapes by 1 pixel, or 10 with Shift. ⌘C and ⌘V copy and paste. ⌘Z to undo, Space to play or pause, and Esc to clear selection.</p>
 <details><summary>Script reference</summary>
 <p><code>duration(seconds)</code> sets the timeline length. Coordinates use a centered 720 × 900 reference, with y increasing downward. Changing the canvas size crops or extends around the centre at (360, 450).</p>
 <p><code>circle(id, keyframes)</code> uses <code>{t,x,y,r,opacity,ease}</code>. <code>line(id, keyframes)</code> uses <code>{t,x,y,x2,y2,opacity,ease}</code>. Define geometry in the first keyframe. Later frames inherit omitted values.</p>

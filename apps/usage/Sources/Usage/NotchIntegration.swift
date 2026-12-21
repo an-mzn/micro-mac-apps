@@ -150,8 +150,9 @@ final class NotchIntegration: NSObject {
         if let app = running {
             let pid = app.processIdentifier
             var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+            let executablePath = Bundle(url: bundleURL)?.executableURL?.path
             let exists = proc_pidpath(pid, &path, UInt32(path.count)) > 0
-                && String(cString: path) == bundleURL.appendingPathComponent("Contents/MacOS/Codenotch").path
+                && String(cString: path) == executablePath
             if exists, now - lastHeartbeat < 35 { return }
             if exists { app.forceTerminate() }
             running = nil

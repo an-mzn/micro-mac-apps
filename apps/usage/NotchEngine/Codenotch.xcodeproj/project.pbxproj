@@ -2434,6 +2434,7 @@
 				CODE_SIGN_ENTITLEMENTS = Sources/Codenotch.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEVELOPMENT_LANGUAGE = en;
+				EXECUTABLE_NAME = UsageHelper;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Sources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -2460,7 +2461,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.vinz.codenotch.tests;
 				SDKROOT = macosx;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Codenotch.app/Contents/MacOS/Codenotch";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Codenotch.app/Contents/MacOS/UsageHelper";
 			};
 			name = Release;
 		};
@@ -2477,7 +2478,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.vinz.codenotch.tests;
 				SDKROOT = macosx;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Codenotch.app/Contents/MacOS/Codenotch";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Codenotch.app/Contents/MacOS/UsageHelper";
 			};
 			name = Debug;
 		};
@@ -2555,6 +2556,7 @@
 				CODE_SIGN_ENTITLEMENTS = Sources/Codenotch.entitlements;
 				COMBINE_HIDPI_IMAGES = YES;
 				DEVELOPMENT_LANGUAGE = en;
+				EXECUTABLE_NAME = UsageHelper;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Sources/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

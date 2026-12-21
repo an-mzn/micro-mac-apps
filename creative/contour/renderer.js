@@ -96,7 +96,8 @@ function createRenderer(canvas, limit) {
           * (1.0 - smoothstep(-12.0,2.0,signedDistance)) * surfaceInfluence * s.a);
         vec3 pull = crowding[i].xyz * crowding[i].w;
         if (pull.z > 0.0) {
-          float depth = (1.0 - smoothstep(-2.5, 1.5, signedDistance)) * smoothstep(0.0,0.1,pull.z) * s.a;
+          float depth = (1.0 - smoothstep(-2.5, 1.5, signedDistance))
+            * smoothstep(0.0,0.1,pull.z) * (1.0 - smoothstep(2.5 * scale, 3.0 * scale, d)) * s.a;
           sharedInterior = max(sharedInterior,min(depth,deepestInterior));
           deepestInterior = max(deepestInterior,depth);
           contactSupport = max(contactSupport,pull.z * depth);
@@ -262,8 +263,13 @@ function createRenderer(canvas, limit) {
             * smoothFalloff(distance,reach*1.85,reach*3.0);
         }
         const curvature = smoothFalloff(shape.r,reach*1.23,reach*1.88);
-        stackPull = .82 * Math.max(0,stacked-1) * curvature;
-        contactSupport = contacts * (1-smoothFalloff(shape.r,reach*2.43,reach*2.54));
+        // Limit the pressure a pile of nearly identical contours can add.
+        stackPull = .82 * Math.min(7,Math.max(0,stacked-1)) * curvature;
+        // Lens reinforcement belongs to compact overlaps. Large circles
+        // retain the normal contour join even when their interiors intersect.
+        const compactContact = (1-smoothFalloff(shape.r,reach*2.43,reach*2.54))
+          * smoothFalloff(shape.r,reach*3.25,reach*5.5);
+        contactSupport = Math.min(2.25,contacts) * compactContact;
         overlapPull = 1.1 * (1-Math.exp(-Math.max(0,overlapping-1.02))) * smoothFalloff(shape.r,reach*2.25,reach*2.45);
       }
       crowdWeights.set([stackPull * (shape.stackWeight ?? 1),overlapPull,contactSupport,magneticWeight],offset);

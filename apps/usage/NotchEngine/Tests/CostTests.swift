@@ -251,7 +251,7 @@ final class CostTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(remote.spentUSD), 400, accuracy: 0.001)
         let unknown = CompactAllowanceEstimate.calculate(spend: .init(), fraction: 0, history: [],
                                                          now: now, requiresAccountWideEvidence: true)
-        XCTAssertNil(unknown.spentUSD)
+        XCTAssertEqual(unknown.spentUSD, 0)
         let early = CompactAllowanceEstimate.calculate(spend: .init(usd: 150, pricedTokens: 100, totalTokens: 100),
                                                       fraction: 0.1, history: history, now: now)
         XCTAssertEqual(early.spentUSD, 150)
@@ -263,18 +263,12 @@ final class CostTests: XCTestCase {
         XCTAssertEqual(CompactAllowanceEstimate.calculate(spend: .init(), fraction: 1, history: history, now: now).remainingUSD, 0)
     }
 
-    func testPlanAllocationAndEarlyQuotaFallback() throws {
-        let allocation = try XCTUnwrap(CompactAIHoverCard.planAllocation(monthlyUSD: 100, weeklyFraction: 0.4))
-        XCTAssertEqual(allocation.spent + allocation.left, 100, accuracy: 0.001)
-        let unused = try XCTUnwrap(CompactAIHoverCard.planAllocation(monthlyUSD: 20, weeklyFraction: 0))
-        XCTAssertEqual(unused.spent, 0)
-        XCTAssertEqual(unused.left, 20)
-        XCTAssertNil(CompactAIHoverCard.planAllocation(monthlyUSD: nil, weeklyFraction: 0.4))
-        XCTAssertNil(CompactAIHoverCard.planAllocation(monthlyUSD: 100, weeklyFraction: .nan))
+    func testEarlyQuotaEstimateDoesNotEstablishHistoricalAllowance() {
         let estimate = CompactAllowanceEstimate.calculate(
             spend: .init(usd: 7.34, pricedTokens: 100, totalTokens: 100),
             fraction: 0.01, history: [], now: 0, requiresAccountWideEvidence: true)
-        XCTAssertEqual(try XCTUnwrap(estimate.remainingUSD), 726.66, accuracy: 0.001)
+        XCTAssertEqual(estimate.spentUSD, 7.34)
+        XCTAssertEqual(estimate.historicalCycles, 0)
     }
 
     func testMonthlyPriceAcceptsCurrencySymbolsAndPreservesPence() {

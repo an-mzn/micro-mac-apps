@@ -69,8 +69,8 @@ targets:
         # notch is ambient, but the *app* still has to be findable: without a
         # Dock tile there is nothing to click to open it, nothing in Cmd-Tab,
         # and no obvious way to reach settings or quit.
-        CFBundleName: Usage
-        CFBundleDisplayName: Usage
+        CFBundleName: Usage Helper
+        CFBundleDisplayName: Usage Helper
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations:
           - en
@@ -99,10 +99,10 @@ targets:
           NSExceptionDomains:
             "100.64.0.0/10":
               NSExceptionAllowsInsecureHTTPLoads: true
-        NSLocalNetworkUsageDescription: "Codenotch answers your phone on this network so it can show your usage."
-        NSAppleEventsUsageDescription: "Codenotch asks Things 3 for today's tasks, to show them on its Tasks ring."
-        NSRemindersFullAccessUsageDescription: "Codenotch shows today's reminders on its Tasks ring and lets you complete or add them."
-        NSRemindersUsageDescription: "Codenotch shows today's reminders on its Tasks ring and lets you complete or add them."
+        NSLocalNetworkUsageDescription: "Usage answers your phone on this network so it can show your usage."
+        NSAppleEventsUsageDescription: "Usage asks Things 3 for today's tasks, to show them on its Tasks ring."
+        NSRemindersFullAccessUsageDescription: "Usage shows today's reminders on its Tasks ring and lets you complete or add them."
+        NSRemindersUsageDescription: "Usage shows today's reminders on its Tasks ring and lets you complete or add them."
         # --- Sparkle -------------------------------------------------------
         # Beside the download itself, on hivinz.com. It used to point at a
         # GitHub Pages URL for a repo that was never created, so every check
@@ -133,6 +133,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.vinz.codenotch
+        EXECUTABLE_NAME: UsageHelper
         GENERATE_INFOPLIST_FILE: "NO"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_EMIT_LOC_STRINGS: "YES"
@@ -156,6 +157,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.vinz.codenotch.tests
         GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Codenotch.app/Contents/MacOS/UsageHelper"
 
 schemes:
   Codenotch:

@@ -65,7 +65,12 @@ struct CompactAllowanceEstimate: Equatable {
     static func calculate(spend: CompactSpendBreakdown, fraction: Double?,
                           history: [HistoricalAllowanceCapacity], now: Int,
                           requiresAccountWideEvidence: Bool = false) -> CompactAllowanceEstimate {
-        var spent = spend.reliableSpend ?? (spend.totalTokens == 0 && fraction == 0 && !requiresAccountWideEvidence ? 0 : nil)
+        var spent = spend.reliableSpend
+        if spent == nil, spend.pricedTokens > 0, spend.totalTokens > 0 {
+            // Extrapolate the observed token mix to unpriced events.
+            spent = spend.usd / Double(spend.pricedTokens) * Double(spend.totalTokens)
+        }
+        if spent == nil, fraction == 0 { spent = 0 }
         let comparable = history.filter { $0.usd.isFinite && $0.usd > 0 && $0.fraction >= 0.20 }
         let weighted = comparable.map { sample in
             (usd: sample.usd, weight: sample.fraction * pow(0.5, Double(max(0, now - sample.observedAt)) / (14 * 86_400)))
@@ -409,9 +414,9 @@ final class CostModel: ObservableObject {
         let accountUsage = compactAccountUsage
         // Prefer this account's model mix. Other local Codex accounts supply
         // a fallback rate when this account has no priced transcripts.
-        let calibrationStores = requiresAccountWideEvidence
-            ? CostModels.all.filter { $0.account.provider == "codex" && $0.account.id != account.id }.compactMap(\.store_)
-            : []
+        let calibrationStores = CostModels.all
+            .filter { $0.account.provider == account.provider && $0.account.id != account.id }
+            .compactMap(\.store_)
         let scope: CostStore.ModelScope?
         if account.provider == "antigravity" {
             if period.windowID.hasPrefix("gemini-") { scope = .gemini }
@@ -423,7 +428,7 @@ final class CostModel: ObservableObject {
             var history = store.compactHistoricalCapacities(for: period, plan: plan, now: through, pricer: pricer, scope: scope)
             // Other accounts on the same plan can supply a comparable
             // capacity when this account has no completed priced cycles.
-            if history.isEmpty, requiresAccountWideEvidence {
+            if history.isEmpty {
                 history = calibrationStores.flatMap {
                     $0.compactHistoricalCapacities(for: period, plan: plan, now: through, pricer: pricer, scope: scope)
                 }
@@ -434,16 +439,29 @@ final class CostModel: ObservableObject {
                     from: Date(timeIntervalSince1970: Double(period.startsAt)),
                     to: Date(timeIntervalSince1970: Double(through))) {
                 let own = store.compactSpendBreakdown(from: through - 30 * 86_400, to: through, pricer: pricer)
-                let samples = own.reliableSpend != nil ? [own] : calibrationStores.map {
+                let lifetime = own.pricedTokens == 0
+                    ? store.compactSpendBreakdown(from: 0, to: through, pricer: pricer) : own
+                let peers = lifetime.pricedTokens == 0 ? calibrationStores.map {
                     $0.compactSpendBreakdown(from: through - 30 * 86_400, to: through, pricer: pricer)
-                }.filter { $0.reliableSpend != nil }
-                let total = samples.reduce(0) { $0 + $1.totalTokens }
+                } : []
+                let samples = lifetime.pricedTokens > 0 ? [lifetime] : peers
+                let total = samples.reduce(0) { $0 + $1.pricedTokens }
+                let rate: Double?
                 if total > 0 {
-                    let rate = samples.reduce(0.0) { $0 + $1.usd } / Double(total)
-                    let accountSpend = tokens * rate
-                    // Local priced events remain a lower bound when a daily
-                    // bucket has not yet been published.
-                    let amount = max(accountSpend, estimate?.spentUSD ?? 0)
+                    rate = samples.reduce(0.0) { $0 + $1.usd } / Double(total)
+                } else {
+                    // Use the median standard Codex model rate with a
+                    // conservative cache-heavy token mix if no observed
+                    // model mix exists. This is a provisional estimate.
+                    let rates = pricer.prices.filter {
+                        ModelPrice.key($0.model).hasPrefix("gpt-") && $0.input > 0
+                    }.map {
+                        (0.15 * $0.input + 0.80 * $0.cacheRead + 0.05 * $0.output) / 1_000_000
+                    }.filter { $0.isFinite && $0 > 0 }.sorted()
+                    rate = rates.isEmpty ? nil : rates[rates.count / 2]
+                }
+                if let rate {
+                    let amount = max(tokens * rate, spend.reliableSpend ?? spend.usd)
                     let accountBreakdown = CompactSpendBreakdown(usd: amount, pricedTokens: 1, totalTokens: 1)
                     estimate = CompactAllowanceEstimate.calculate(spend: accountBreakdown, fraction: fraction,
                         history: history, now: through, requiresAccountWideEvidence: true)
