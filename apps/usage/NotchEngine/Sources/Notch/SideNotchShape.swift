@@ -343,6 +343,27 @@ struct SideNotchShape: Shape {
     /// arc, 0.5 ramps the whole way with no constant-curvature middle at all.
     /// The result is walked out as a polyline, fine enough that the facets are
     /// far below a point at any size the notch is drawn.
+    // Immutable unit curve: identical samples, shared across animation frames.
+    private static let defaultFluidWalk = makeFluidWalk(ramp: 0.5)
+
+    private static func makeFluidWalk(ramp p: CGFloat) -> [(CGFloat, CGFloat)] {
+        // Curvature times length, set so the turn comes to exactly a quarter.
+        let bend = (CGFloat.pi / 2) / (1 - p)
+        let steps = 96
+        var heading: CGFloat = 0, u: CGFloat = 0, v: CGFloat = 0
+        var walk: [(CGFloat, CGFloat)] = [(0, 0)]
+        walk.reserveCapacity(steps + 1)
+        for i in 0..<steps {
+            let s = (CGFloat(i) + 0.5) / CGFloat(steps)
+            let share = p <= 0 ? 1 : (s < p ? s / p : (s > 1 - p ? (1 - s) / p : 1))
+            heading += bend * share / CGFloat(steps)
+            u += cos(heading) / CGFloat(steps)
+            v += sin(heading) / CGFloat(steps)
+            walk.append((u, v))
+        }
+        return walk
+    }
+
     private func fluidTurn(_ path: inout Path, to: CGPoint,
                            leaving: CGVector, arriving: CGVector, ramp: CGFloat) {
         guard let from = path.currentPoint else { return }
@@ -353,19 +374,7 @@ struct SideNotchShape: Shape {
             return
         }
         let p = min(max(ramp, 0), 0.5)
-        // Curvature times length, set so the turn comes to exactly a quarter.
-        let bend = (CGFloat.pi / 2) / (1 - p)
-        let steps = 96
-        var heading: CGFloat = 0, u: CGFloat = 0, v: CGFloat = 0
-        var walk: [(CGFloat, CGFloat)] = [(0, 0)]
-        for i in 0..<steps {
-            let s = (CGFloat(i) + 0.5) / CGFloat(steps)
-            let share = p <= 0 ? 1 : (s < p ? s / p : (s > 1 - p ? (1 - s) / p : 1))
-            heading += bend * share / CGFloat(steps)
-            u += cos(heading) / CGFloat(steps)
-            v += sin(heading) / CGFloat(steps)
-            walk.append((u, v))
-        }
+        let walk = p == 0.5 ? Self.defaultFluidWalk : Self.makeFluidWalk(ramp: p)
         // The walk is symmetric, so one scale per axis lands it on `to`.
         let (endU, endV) = walk[walk.count - 1]
         let alongScale = alongReach / endU, acrossScale = acrossReach / endV

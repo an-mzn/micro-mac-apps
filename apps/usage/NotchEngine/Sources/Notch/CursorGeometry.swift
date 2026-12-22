@@ -16,6 +16,8 @@ final class CursorGeometry {
     private lazy var orbHandlePoints = model.orbHandlePoints
     private lazy var gripPoint = model.gripPoint
     private var tooltipRects: [Int: CGRect] = [:]
+    private var compactRects: [Int: CGRect] = [:]
+    private var detailedCompactRects: [Int: CGRect] = [:]
 
     init(model: NotchViewModel, placement: NotchPlacement) {
         self.model = model
@@ -173,6 +175,16 @@ final class CursorGeometry {
     }
 
     func compactHoverRect(index: Int, includingDetailed: Bool = false) -> CGRect? {
+        if let cached = includingDetailed ? detailedCompactRects[index] : compactRects[index] {
+            return cached
+        }
+        guard let rect = makeCompactHoverRect(index: index, includingDetailed: includingDetailed) else { return nil }
+        if includingDetailed { detailedCompactRects[index] = rect }
+        else { compactRects[index] = rect }
+        return rect
+    }
+
+    private func makeCompactHoverRect(index: Int, includingDetailed: Bool) -> CGRect? {
         guard model.supportsCompactHover(at: index),
               includingDetailed || !model.showsDetailedHover(at: index) else { return nil }
         let size = CompactAIHoverCard.size(for: model.snapshots[index], edge: model.edge, now: model.now)
@@ -226,12 +238,18 @@ final class CursorGeometry {
         if let cached = tooltipRects[index] { return cached }
         guard model.snapshots.indices.contains(index) else { return nil }
         let snapshot = model.snapshots[index]
+        var moneyCount = 0, resetCount = 0, projectionCount = 0
+        for window in snapshot.windows where window.money != nil {
+            moneyCount += 1
+            if window.resetsAt != nil { resetCount += 1 }
+            if window.usageProjection(now: model.now) != nil { projectionCount += 1 }
+        }
         let cardHeight = snapshot.id == TasksProvider.providerID ? TasksCard.height() : NotchLayout.cardHeight(
             windowCount: snapshot.windows.count,
             groupCount: snapshot.windowGroupCount,
-            moneyWindowCount: snapshot.windows.filter { $0.money != nil }.count,
-            moneyResetCount: snapshot.windows.filter { $0.money != nil && $0.resetsAt != nil }.count,
-            moneyProjectionCount: snapshot.windows.filter { $0.money != nil && $0.usageProjection(now: model.now) != nil }.count,
+            moneyWindowCount: moneyCount,
+            moneyResetCount: resetCount,
+            moneyProjectionCount: projectionCount,
             usageDetailGroupCount: snapshot.usageDetail?.visibleGroups.count ?? 0,
             sessionCount: snapshot.localModel == nil ? (model.activity(for: snapshot.id)?.sessions.count ?? 0) : 0,
             sessionCap: sessionCap,

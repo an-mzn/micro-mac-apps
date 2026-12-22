@@ -2,9 +2,18 @@
 
 A collection of small macOS apps and utilities. Each project has its own README with build instructions and limitations.
 
-| Usage | Corner Match | FocusBar |
-|:---:|:---:|:---:|
-| <img src="assets/usage-icon.png" width="128" alt="Usage app icon"> | <img src="assets/corner-match-icon.png" width="128" alt="Corner Match app icon"> | <img src="assets/focus-bar-icon.png" width="128" alt="FocusBar app icon"> |
+<table>
+  <tr>
+    <th>Usage</th>
+    <th>Corner Match</th>
+    <th>FocusBar</th>
+  </tr>
+  <tr>
+    <td align="center" valign="middle" width="180"><img src="assets/usage-icon.png" width="128" alt="Usage app icon"></td>
+    <td align="center" valign="middle" width="180"><img src="assets/corner-match-icon.png" width="149" alt="Corner Match app icon"></td>
+    <td align="center" valign="middle" width="180"><img src="assets/focus-bar-icon.png" width="159" alt="FocusBar app icon"></td>
+  </tr>
+</table>
 
 These are just a few of the small tools in the collection. There’s more to explore:
 

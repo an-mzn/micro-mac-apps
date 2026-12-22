@@ -1317,3 +1317,57 @@ final class ReadingToggleRelaysThePanelOutTests: XCTestCase {
         }
     }
 }
+
+@MainActor
+final class CursorRevealAnchorTests: XCTestCase {
+    func testFirstProviderIsAtThePointerOnBothSideEdges() throws {
+        let screen = try XCTUnwrap(NSScreen.main)
+        let previous = UserDefaults.standard.object(forKey: "notchRevealAtCursor")
+        UserDefaults.standard.set(true, forKey: "notchRevealAtCursor")
+        defer { UserDefaults.standard.set(previous, forKey: "notchRevealAtCursor") }
+        for edge in [NotchEdge.left, .right] {
+            let controller = NotchWindowController()
+            controller.assignedScreen = screen
+            controller.model.edge = edge
+            controller.model.snapshots = (0..<3).map {
+                ProviderSnapshot(id: "p\($0)", displayName: "P", glyph: .claude,
+                                 fidelity: .official, status: .ok, windows: [])
+            }
+            let pointer = CGPoint(x: edge == .right ? screen.frame.maxX - 1 : screen.frame.minX + 1,
+                                  y: screen.frame.midY)
+            controller.mouseLocation = { pointer }
+            controller.mouseButtonHeld = { false }
+            controller.screenshotIsActive = { false }
+            controller.usesCaptureAgent = false
+            controller.show()
+            controller.apply(.edgeHover)
+            controller.cursorMoved()
+            XCTAssertTrue(controller.model.isExpanded)
+            let frame = try XCTUnwrap(controller.panelFrameForTesting)
+            let ring = controller.model.ringAlong(index: 0, in: controller.model.cellWing)
+            XCTAssertEqual(frame.maxY - ring, pointer.y, accuracy: 1)
+            controller.stop()
+        }
+    }
+
+    func testDraggingToTheEdgeDoesNotRevealOrMoveTheNotch() throws {
+        let screen = try XCTUnwrap(NSScreen.main)
+        let previous = UserDefaults.standard.object(forKey: "notchRevealAtCursor")
+        UserDefaults.standard.set(true, forKey: "notchRevealAtCursor")
+        defer { UserDefaults.standard.set(previous, forKey: "notchRevealAtCursor") }
+        let controller = NotchWindowController()
+        controller.assignedScreen = screen
+        controller.model.edge = .right
+        controller.mouseLocation = { CGPoint(x: screen.frame.maxX - 1, y: screen.frame.midY) }
+        controller.mouseButtonHeld = { true }
+        controller.screenshotIsActive = { false }
+        controller.usesCaptureAgent = false
+        controller.show()
+        defer { controller.stop() }
+        controller.apply(.edgeHover)
+        let offset = controller.model.alongOffset
+        controller.cursorMoved()
+        XCTAssertFalse(controller.model.isExpanded)
+        XCTAssertEqual(controller.model.alongOffset, offset)
+    }
+}
