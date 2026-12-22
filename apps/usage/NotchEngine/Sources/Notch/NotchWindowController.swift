@@ -163,6 +163,10 @@ final class NotchWindowController {
     private var cancellables = Set<AnyCancellable>()
     private var mouseMonitors: [Any] = []
     private var cursorUpdateWork: DispatchWorkItem?
+    private var cursorRevealPending = false
+    private var cursorWasAtRevealEdge = false
+    private var bodyIsClosing = false
+    private var bodyAnimationGeneration = 0
     private var clearHoverWork: DispatchWorkItem?
     private var compactRetractionEndsAt: TimeInterval = 0
     private var quickSettingsCloseWork: DispatchWorkItem?
@@ -691,6 +695,8 @@ final class NotchWindowController {
     }
 
     func stop() {
+        bodyAnimationGeneration += 1
+        cursorRevealPending = false
         cursorUpdateWork?.cancel()
         cursorUpdateWork = nil
         setPointing(false)
@@ -1830,7 +1836,7 @@ final class NotchWindowController {
     // Not private: tests drive the hover fold through it, the same way they
     // drive the event fold through handleActiveSpaceOrAppChange.
     func cursorMoved() {
-        guard let panel else { return }
+        guard let panel, !cursorRevealPending else { return }
         if isOptionDragging {
             // Mouse-up can be lost during a Space switch or display removal.
             // The cursor poll also runs without mouse events, so finish the
@@ -1838,22 +1844,37 @@ final class NotchWindowController {
             if !mouseButtonHeld(), !settling { endOptionDrag() }
             return
         }
-        // Anchor once per reveal so moving onto a ring does not move the panel.
-        if !model.isExpanded, visibility != .hidden, model.edge.isVertical,
+        // A fresh edge contact anchors even if the previous visit is still open.
+        // Staying against the edge leaves the rings steady for selection.
+        let wasAtRevealEdge = cursorWasAtRevealEdge
+        cursorWasAtRevealEdge = false
+        if visibility != .hidden, model.edge.isVertical,
            UserDefaults.standard.bool(forKey: "notchRevealAtCursor"),
            let screen = currentScreen() {
-            let pointer = NSEvent.mouseLocation
+            let pointer = mouseLocation()
             let frame = screen.frame
             let edgeX = model.edge == .right ? frame.maxX : frame.minX
             if abs(pointer.x - edgeX) <= 3,
                pointer.y >= frame.minY + frame.height * 0.1,
                pointer.y <= frame.maxY - frame.height * 0.1 {
-                setExpanded(true, ignoreAlwaysOn: shouldFoldForActiveAppOrWindow)
-                let wing = model.cellWing(in: model.wings)
-                let firstRing = model.ringAlong(index: 0, in: wing, spacing: model.cellSpacing)
-                let panelHeight = model.panelSize(cellCount: model.snapshots.count).height
-                model.alongOffset = frame.midY - pointer.y + panelHeight / 2 - firstRing
-                relocate(on: screen)
+                cursorWasAtRevealEdge = true
+                if (!wasAtRevealEdge || !model.isExpanded && !bodyIsClosing),
+                   !model.quickSettingsActive, !model.snapshots.isEmpty,
+                   !mouseButtonHeld(), !captureHoldActive() {
+                    // Side-edge expanded geometry, positioned while still folded.
+                    let firstRing = model.slack + model.ringCenter(index: 0, spacing: model.cellSpacing) * model.sizeScale
+                    let panelHeight = model.panelSize(cellCount: model.snapshots.count).height
+                    let offset = frame.midY - pointer.y + panelHeight / 2 - firstRing
+                    if abs(offset - model.alongOffset) > 1, model.isExpanded || bodyIsClosing {
+                        closeBeforeCursorReveal()
+                        return
+                    }
+                    model.alongOffset = offset
+                    relocate(on: screen)
+                }
+                if !mouseButtonHeld(), !captureHoldActive() {
+                    setExpanded(true, ignoreAlwaysOn: shouldFoldForActiveAppOrWindow)
+                }
                 updateInteractiveRects()
             }
         }
@@ -1863,7 +1884,7 @@ final class NotchWindowController {
     /// Panel-local input also lets tests exercise the real callback without
     /// moving the system pointer or posting mouse events.
     func cursorMoved(at local: CGPoint) {
-        guard let panel, !isOptionDragging, visibility != .hidden else { return }
+        guard let panel, !cursorRevealPending, !isOptionDragging, visibility != .hidden else { return }
         screenshotSessionActive = captureHoldActive()
         if screenshotSessionActive {
             clearHoverWork?.cancel()
@@ -2043,8 +2064,44 @@ final class NotchWindowController {
         }
     }
 
+    /// Close at the old frame before relocating. Read the pointer again after
+    /// completion so the latest contact wins during rapid cursor movement.
+    private func closeBeforeCursorReveal() {
+        cursorRevealPending = true
+        foldWork?.cancel()
+        foldWork = nil
+        clearHoverWork?.cancel()
+        clearHoverWork = nil
+        if bodyIsClosing { return }
+        bodyAnimationGeneration += 1
+        let generation = bodyAnimationGeneration
+        bodyIsClosing = true
+        withAnimation(model.concealsWhenFolded ? NotchMotion.edgeClose : NotchMotion.unfold,
+                      completionCriteria: .removed) {
+            model.isExpanded = false
+            model.hoveredIndex = nil
+            model.handlesTuckedAway = true
+        } completion: { [weak self] in
+            guard let self, self.bodyAnimationGeneration == generation else { return }
+            self.bodyCloseFinished()
+        }
+        setPointing(false)
+        updateInteractiveRects()
+    }
+
+    private func bodyCloseFinished() {
+        bodyIsClosing = false
+        guard cursorRevealPending else { return }
+        cursorRevealPending = false
+        cursorWasAtRevealEdge = false
+        cursorMoved()
+    }
+
     private func setExpanded(_ wanted: Bool, ignoreAlwaysOn: @autoclosure () -> Bool = false) {
         if wanted {
+            guard !cursorRevealPending else { return }
+            bodyAnimationGeneration += 1
+            bodyIsClosing = false
             foldWork?.cancel()
             foldWork = nil
             // Back before it folded: the arcs come out again.
@@ -2089,9 +2146,16 @@ final class NotchWindowController {
                     self.foldWork = nil
                     return
                 }
-                withAnimation(self.model.concealsWhenFolded ? NotchMotion.edgeClose : NotchMotion.unfold) {
+                self.bodyAnimationGeneration += 1
+                let generation = self.bodyAnimationGeneration
+                self.bodyIsClosing = true
+                withAnimation(self.model.concealsWhenFolded ? NotchMotion.edgeClose : NotchMotion.unfold,
+                              completionCriteria: .removed) {
                     self.model.isExpanded = false
                     self.model.hoveredIndex = nil
+                } completion: { [weak self] in
+                    guard let self, self.bodyAnimationGeneration == generation else { return }
+                    self.bodyCloseFinished()
                 }
                 // Cleared once folded, so letting go of the pending fold does
                 // not bring the arcs back out on its way shut.

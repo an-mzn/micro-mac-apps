@@ -24,7 +24,9 @@ enum NotchMotion {
     static let unfold = Animation.spring(response: 0.62, dampingFraction: 0.72)
     /// The edge outline and the rings follow the same opening spring.
     static let edgeOpen = Animation.spring(response: 0.34, dampingFraction: 0.86)
-    static let edgeClose = Animation.spring(response: 0.29, dampingFraction: 0.86)
+    // A finite close has no spring tail to wait through before a cursor
+    // reveal can safely relocate the panel. Keep both endpoints at rest.
+    static let edgeClose = Animation.easeInOut(duration: 0.14)
 
     static func edgeRingLag(index: Int, count: Int) -> CGFloat {
         let middle = CGFloat(max(0, count - 1)) / 2

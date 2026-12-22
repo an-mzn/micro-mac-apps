@@ -725,6 +725,186 @@ final class CursorGeometryTests: XCTestCase {
         return g.placement.point(along: along, across: (pillDepth + m.wakeDepth) / 2)
     }
 
+    func testFreshEdgeContactReanchorsAnAlreadyOpenNotch() throws {
+        let previous = UserDefaults.standard.object(forKey: "notchRevealAtCursor")
+        UserDefaults.standard.set(true, forKey: "notchRevealAtCursor")
+        defer { UserDefaults.standard.set(previous, forKey: "notchRevealAtCursor") }
+        let (controller, _) = try foldedController()
+        defer { controller.stop() }
+        controller.apply(edge: .right)
+        controller.apply(.edgeHover)
+        controller.usesCaptureAgent = false
+        controller.screenshotIsActive = { false }
+        let screen = try XCTUnwrap(controller.currentScreen()).frame
+        var pointer = CGPoint(x: screen.maxX - 1, y: screen.midY + screen.height * 0.2)
+        controller.mouseLocation = { pointer }
+        func assertFirstRingAtPointer(file: StaticString = #filePath, line: UInt = #line) throws {
+            let frame = try XCTUnwrap(controller.panelFrameForTesting)
+            let m = controller.model
+            let ring = m.ringAlong(index: 0, in: m.cellWing(in: m.wings), spacing: m.cellSpacing)
+            XCTAssertEqual(frame.maxY - ring, pointer.y, accuracy: 1, file: file, line: line)
+        }
+        controller.cursorMoved()
+        XCTAssertTrue(controller.model.isExpanded)
+        try assertFirstRingAtPointer()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        let anchor = controller.model.alongOffset
+        pointer.y -= 20
+        controller.cursorMoved()
+        XCTAssertEqual(controller.model.alongOffset, anchor, "Sliding along the rings must keep them still")
+        pointer.x -= 100
+        controller.cursorMoved()
+        pointer = CGPoint(x: screen.maxX - 1, y: screen.midY)
+        let oldFrame = controller.panelFrameForTesting
+        controller.cursorMoved()
+        XCTAssertFalse(controller.model.isExpanded, "Close before relocation")
+        XCTAssertEqual(controller.panelFrameForTesting, oldFrame, "A visible body must never jump")
+        pointer.y += screen.height * 0.1
+        controller.cursorMoved()
+        controller.cursorMoved(at: .zero)
+        XCTAssertEqual(controller.panelFrameForTesting, oldFrame)
+        XCTAssertFalse(controller.model.isExpanded)
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(controller.model.isExpanded)
+        try assertFirstRingAtPointer()
+        pointer.x -= 200
+        controller.cursorMoved()
+        RunLoop.main.run(until: Date().addingTimeInterval(NotchRootView.edgeHoverArcReturn + 0.03))
+        XCTAssertFalse(controller.model.isExpanded)
+        let closingFrame = controller.panelFrameForTesting
+        pointer = CGPoint(x: screen.maxX - 1, y: screen.midY + screen.height * 0.15)
+        controller.cursorMoved()
+        XCTAssertEqual(controller.panelFrameForTesting, closingFrame)
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        XCTAssertTrue(controller.model.isExpanded)
+        try assertFirstRingAtPointer()
+    }
+
+    /// Exercise the real controller at display cadence without moving the
+    /// system pointer. Capture the hosted view, including intermediate shapes.
+    func testRapidRightEdgeContactsRemainAnimatedAndResponsive() throws {
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: "notchRevealAtCursor")
+        defaults.set(true, forKey: "notchRevealAtCursor")
+        defer { defaults.set(previous, forKey: "notchRevealAtCursor") }
+        let controller = NotchWindowController()
+        defer { controller.stop() }
+        controller.assignedScreen = try XCTUnwrap(NSScreen.screens.first)
+        let m = controller.model
+        m.edge = .right
+        m.surfaceStyle = .solid
+        m.snapshots = model().snapshots
+        controller.mouseButtonHeld = { false }
+        controller.foldsForFullScreen = false
+        controller.usesCaptureAgent = false
+        controller.screenshotIsActive = { false }
+        var pointer = CGPoint(x: -100_000, y: -100_000)
+        controller.mouseLocation = { pointer }
+        controller.apply(.edgeHover)
+        controller.show()
+        let screen = try XCTUnwrap(controller.currentScreen()).frame
+        let view = try XCTUnwrap(controller.panelContentViewForTesting)
+        let directory = ProcessInfo.processInfo.environment["CODENOTCH_EDGE_RECORDING_DIRECTORY"]
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
+        if let directory { try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true) }
+        var sequence = 0
+        var rows = ["frame,time,phase,pointerY,frameY,expanded,depth"]
+        var closingFrame: CGRect?
+        let start = ProcessInfo.processInfo.systemUptime
+        func sample(_ phase: String) throws -> Int {
+            RunLoop.main.run(until: Date().addingTimeInterval(1.0 / 60))
+            view.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            let bytes = try XCTUnwrap(bitmap.bitmapData)
+            let alpha = bitmap.bitmapFormat.contains(.alphaFirst) ? 0 : 3
+            let rgb = alpha == 0 ? 1 : 0
+            let stride = bitmap.bitsPerPixel / 8
+            var depth = 0
+            // The fixture uses a black rail and light rings. Ignore the
+            // detached handles by sampling the body around its middle.
+            let centre = m.slack + m.shapeLength * m.sizeScale / 2
+            let ratio = CGFloat(bitmap.pixelsHigh) / view.bounds.height
+            let low = max(0, Int((centre - 10) * ratio))
+            let high = min(bitmap.pixelsHigh - 1, Int((centre + 10) * ratio))
+            if low <= high {
+                for x in 0..<bitmap.pixelsWide {
+                    var found = false
+                    for y in low...high {
+                        let pixel = bytes + y * bitmap.bytesPerRow + x * stride
+                        if pixel[alpha] > 128 && max(pixel[rgb], pixel[rgb + 1], pixel[rgb + 2]) < 60 {
+                            depth = bitmap.pixelsWide - x
+                            found = true
+                            break
+                        }
+                    }
+                    if found { break }
+                }
+            }
+            let frame = try XCTUnwrap(controller.panelFrameForTesting)
+            if !m.isExpanded, let closingFrame {
+                XCTAssertEqual(frame, closingFrame, "The panel must stay still throughout its close")
+            }
+            rows.append("\(sequence),\(ProcessInfo.processInfo.systemUptime - start),\(phase),\(pointer.y),\(frame.minY),\(m.isExpanded),\(depth)")
+            if let directory, ProcessInfo.processInfo.environment["CODENOTCH_EDGE_SKIP_IMAGES"] == nil,
+               let data = bitmap.representation(using: .png, properties: [:]) {
+                try data.write(to: directory.appendingPathComponent(String(format: "%04d.png", sequence)))
+            }
+            sequence += 1
+            return depth
+        }
+        func contact(_ fraction: CGFloat) {
+            pointer.x = screen.maxX - 100
+            controller.cursorMoved()
+            pointer = CGPoint(x: screen.maxX - 1, y: screen.minY + screen.height * fraction)
+            controller.cursorMoved()
+            if !m.isExpanded { closingFrame = controller.panelFrameForTesting }
+        }
+        func waitForReveal(_ phase: String) throws -> TimeInterval {
+            let began = ProcessInfo.processInfo.systemUptime
+            while !m.isExpanded && ProcessInfo.processInfo.systemUptime - began < 1 {
+                _ = try sample(phase)
+            }
+            return ProcessInfo.processInfo.systemUptime - began
+        }
+        contact(0.72)
+        for _ in 0..<30 { _ = try sample("initial") }
+        var latencies: [TimeInterval] = []
+        // The first contact starts closing; a second and third arrive before
+        // it finishes. They must update the destination without restarting it.
+        contact(0.42)
+        let oldFrame = controller.panelFrameForTesting
+        for fraction: CGFloat in [0.63, 0.48] {
+            _ = try sample("burst")
+            XCTAssertEqual(controller.panelFrameForTesting, oldFrame)
+            contact(fraction)
+        }
+        latencies.append(try waitForReveal("burst-reveal"))
+        for _ in 0..<20 { _ = try sample("settle") }
+        for fraction: CGFloat in [0.68, 0.4, 0.6, 0.45, 0.7, 0.5, 0.38, 0.62, 0.46, 0.66, 0.41, 0.58] {
+            contact(fraction)
+            latencies.append(try waitForReveal("hop"))
+            var depths: [Int] = []
+            for _ in 0..<16 { depths.append(try sample("open")) }
+            XCTAssertGreaterThan(Set(depths).count, 2, "Opening must render intermediate shapes")
+            let frame = try XCTUnwrap(controller.panelFrameForTesting)
+            let ring = m.ringAlong(index: 0, in: m.cellWing(in: m.wings), spacing: m.cellSpacing)
+            XCTAssertEqual(frame.maxY - ring, pointer.y, accuracy: 1)
+        }
+        // Leaving during a queued move must not produce a delayed ghost reveal.
+        contact(0.65)
+        pointer.x = screen.maxX - 150
+        controller.cursorMoved()
+        for _ in 0..<25 { _ = try sample("abandoned") }
+        XCTAssertFalse(m.isExpanded)
+        if let directory {
+            try rows.joined(separator: "\n").write(to: directory.appendingPathComponent("frames.csv"), atomically: true, encoding: .utf8)
+            try latencies.map { String(format: "%.4f", $0) }.joined(separator: "\n")
+                .write(to: directory.appendingPathComponent("latencies.txt"), atomically: true, encoding: .utf8)
+        }
+        XCTAssertLessThan(latencies.max() ?? 1, 0.25, "Recontact should not wait for a long spring tail")
+    }
+
     func testEdgeHoverRevealsImmediatelyAcrossTheWiderStrip() throws {
         let (controller, g) = try foldedController()
         defer { controller.stop() }
@@ -1038,6 +1218,10 @@ final class CursorGeometryTests: XCTestCase {
     /// Drives the actual controller and captures its hosted SwiftUI view
     /// without touching the system pointer or bringing a window forward.
     func testRecordSimulatedHoverRetractions() throws {
+        // This recording uses a fixed panel frame for its simulated points.
+        let previousReveal = UserDefaults.standard.object(forKey: "notchRevealAtCursor")
+        UserDefaults.standard.set(false, forKey: "notchRevealAtCursor")
+        defer { UserDefaults.standard.set(previousReveal, forKey: "notchRevealAtCursor") }
         let controller = NotchWindowController()
         defer { controller.stop() }
         let m = controller.model
